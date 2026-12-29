@@ -492,6 +492,9 @@ canvas.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.prevent
 const DT=1/240;let acc=0,last=performance.now(),hold=false;
 function step(dt){clock+=dt;if(party)celebrate(dt);if(burst)wait(dt);else{born+=dt;solid(dt);rubber(dt);strain(dt)}}
 document.getElementById('msg').remove();
+// GitHub lets browsers keep an old copy for ten minutes. ask for the real one, and switch if it is newer (never mid-play, never twice)
+fetch(location.href,{cache:'no-cache'}).then(r=>{const at=r.headers.get('last-modified');
+  if(r.ok&&at&&Date.parse(at)-Date.parse(document.lastModified)>1500&&!burst&&!grab&&sessionStorage.getItem('fresh')!==at){sessionStorage.setItem('fresh',at);location.reload()}}).catch(()=>{});
 if(!HD)makeSolids().catch(e=>{solidsFailed=true;console.warn(e)});
 renderer.setAnimationLoop(now=>{const d=Math.min(.05,(now-last)/1000);last=now;if(hold)return;acc+=d;while(acc>=DT){step(DT);acc-=DT}draw()});
 window.bok={sound,minis,get solids(){return solids},state:()=>({missing:M.missing,nodes:N,drawn:FN,hd:HD,gaps:F.missing,tris:vn.length/3,charge,burst:burst?.t??null,grab:!!grab,P:P.toArray(),V:Vel.toArray(),W:W.toArray(),room,maxU:Math.max(...u.map(Math.abs))}),
