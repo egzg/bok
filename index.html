@@ -174,24 +174,11 @@ const mini=(()=>{const loops=flatten(HD?7:24).map(l=>l.map(([x,y])=>new THREE.Ve
 const minis=Array.from({length:MINIS},()=>({p:V(),v:V(),q:new THREE.Quaternion(),w:V(),s:.4}));
 
 // 2027 is the year of the red sheep: the only red things to come out
+// outline of a real sheep, cut out as thick as the letters: PhyloPic d9c0cddb-6f19-4570-94f4-60316d3f3051 (Ovis aries), CC0, simplified
 const herd=SHEEP?(()=>{
-  const P=[],C=[],c=new THREE.Color(),wool='#d3101b',skin='#ffe9cf',dark='#2b1a18',gold='#ffc02e';
-  const add=(g,colour,x,y,z,sx=1,sy=sx,sz=sx,rx=0,ry=0,rz=0)=>{g=g.index?g.toNonIndexed():g;
-    g.applyMatrix4(new THREE.Matrix4().compose(V(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),V(sx,sy,sz)));
-    P.push(...g.attributes.position.array);c.set(colour);for(let i=0;i<g.attributes.position.count;i++)C.push(c.r,c.g,c.b)};
-  const ball=d=>new THREE.IcosahedronGeometry(1,d),box=()=>new THREE.BoxGeometry(1,1,1);
-  add(ball(1),wool,0,0,0,.33,.25,.24);
-  for(const [x,y,z,s] of [[-.22,.12,.1,.15],[-.02,.19,.09,.15],[.17,.13,.11,.14],[-.24,-.05,.14,.14],[-.03,-.03,.2,.15],[.18,-.06,.14,.14],[-.12,.2,-.1,.15],[.1,.17,-.11,.14],[-.24,.02,-.13,.15],[-.02,-.03,-.2,.15],[.19,-.02,-.14,.14],[-.38,.07,0,.085]])add(ball(0),wool,x,y,z,s,s,s,x*9,y*7,z*8); // wool in lumps
-  add(ball(1),skin,.42,.12,0,.165,.135,.115,0,0,-.35);                                     // face
-  add(ball(0),wool,.35,.27,0,.11,.09,.11,.4,.3,0);                                         // fringe
-  for(const s of [1,-1]){
-    add(new THREE.TorusGeometry(.085,.036,4,7,4.9),gold,.34,.17,.135*s,1,1,1,0,.25*s,.6);   // horns
-    add(ball(0),skin,.4,.07,.17*s,.05,.032,.085,.5*s,0,0);                                 // ears
-    add(box(),dark,.5,.155,.085*s,.035,.05,.035);                                          // eyes
-    for(const x of [-.17,.17]){add(box(),skin,x,-.17,.1*s,.08,.22,.08);add(box(),dark,x,-.295,.1*s,.09,.05,.09)}} // legs
-  add(box(),dark,.572,.085,0,.03,.035,.06);                                                // nose
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.computeVertexNormals();
-  const m=new THREE.InstancedMesh(g,old(new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:'#222',shininess:15})),SHEEP);m.frustumCulled=false;m.visible=false;scene.add(m);return m})():null;
+  const edge='0.280,0.375 0.286,0.351 0.265,0.347 0.259,0.334 0.242,0.333 0.233,0.318 0.183,0.282 0.165,0.285 0.154,0.274 0.137,0.277 0.118,0.265 0.065,0.267 0.052,0.262 -0.000,0.275 -0.130,0.277 -0.143,0.272 -0.188,0.279 -0.225,0.274 -0.264,0.281 -0.287,0.276 -0.323,0.280 -0.398,0.265 -0.462,0.215 -0.478,0.192 -0.482,0.161 -0.492,0.148 -0.489,0.119 -0.499,0.107 -0.500,0.071 -0.481,0.048 -0.462,0.047 -0.462,0.025 -0.447,-0.025 -0.454,-0.062 -0.449,-0.076 -0.457,-0.092 -0.448,-0.108 -0.457,-0.120 -0.461,-0.175 -0.432,-0.247 -0.430,-0.290 -0.410,-0.374 -0.369,-0.371 -0.397,-0.302 -0.393,-0.224 -0.375,-0.209 -0.358,-0.225 -0.330,-0.317 -0.326,-0.362 -0.283,-0.362 -0.289,-0.333 -0.309,-0.300 -0.315,-0.217 -0.304,-0.206 -0.306,-0.190 -0.277,-0.168 -0.241,-0.125 -0.200,-0.139 -0.166,-0.134 -0.129,-0.147 -0.116,-0.141 -0.080,-0.150 -0.065,-0.145 -0.051,-0.150 -0.038,-0.143 -0.025,-0.150 0.002,-0.150 0.015,-0.143 0.027,-0.149 0.100,-0.148 0.102,-0.176 0.138,-0.222 0.157,-0.317 0.159,-0.368 0.200,-0.370 0.208,-0.365 0.182,-0.309 0.186,-0.220 0.198,-0.212 0.206,-0.218 0.229,-0.303 0.232,-0.358 0.277,-0.360 0.278,-0.342 0.252,-0.271 0.252,-0.218 0.266,-0.201 0.270,-0.137 0.289,-0.078 0.288,-0.066 0.333,-0.026 0.354,0.029 0.355,0.050 0.364,0.066 0.361,0.082 0.373,0.149 0.370,0.162 0.400,0.197 0.481,0.203 0.496,0.217 0.500,0.234 0.488,0.265 0.433,0.331 0.399,0.350 0.341,0.363 0.325,0.356 0.315,0.365'.split(' ').map(p=>new THREE.Vector2(...p.split(',').map(Number)));
+  const g=new THREE.ExtrudeGeometry(new THREE.Shape(edge),{depth:.17,bevelEnabled:false});g.translate(0,0,-.085);
+  const m=new THREE.InstancedMesh(g,old(new THREE.MeshPhongMaterial({color:'#d3101b',flatShading:true,specular:'#333',shininess:20})),SHEEP);m.frustumCulled=false;m.visible=false;scene.add(m);return m})():null;
 const flock=Array.from({length:SHEEP},()=>({sheep:true,p:V(),v:V(),q:new THREE.Quaternion(),w:V(),s:.8,late:0})),all=[...minis,...flock];
 const dot=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');g.fillStyle='#fff';g.arc(16,16,15,0,7);g.fill();return new THREE.CanvasTexture(c)})();
 const sg=new THREE.BufferGeometry(),sp=new Float32Array(SPARKS*3),sc=new Float32Array(SPARKS*3),sv=Array.from({length:SPARKS},()=>V());
@@ -372,11 +359,11 @@ async function makeSolids(){
   function pour(){
     age=0;solid=false;
     all.forEach((m,i)=>{m.s=m.sheep?rnd(.8,1.1):rnd(.5,.9);m.v.y-=4;
-      m.lean=m.sheep?[rnd(-.1,.2),i%2?-.55:Math.PI+.55,rnd(-.25,.25)]:[rnd(-.35,.35),rnd(-.5,.5),rnd(-.5,.5)];   // sheep stand sideways, half of them each way
+      m.lean=m.sheep?[rnd(-.15,.15),(i%2?0:Math.PI)+rnd(-.3,.3),rnd(-.2,.2)]:[rnd(-.35,.35),rnd(-.5,.5),rnd(-.5,.5)];   // sheep stand sideways, half of them each way
       m.b=world.createRigidBody(RAP.RigidBodyDesc.dynamic().setTranslation(m.p.x,m.p.y,clamp(m.p.z,BACKZ+.3,FRONTZ-.3)).setRotation(m.q).setLinvel(m.v.x,m.v.y,m.v.z).setAngvel(m.w).setAngularDamping(.9).setLinearDamping(.85).setCanSleep(false).setCcdEnabled(true));
-      const parts=m.sheep?[[RAP.ColliderDesc.cuboid(.3*m.s,.23*m.s,.23*m.s),0,.02,0],[RAP.ColliderDesc.ball(.16*m.s),.42,.14,0],[RAP.ColliderDesc.cuboid(.21*m.s,.06*m.s,.14*m.s),0,-.26,0]]
+      const parts=m.sheep?[[-.076,.06,.377,.212],[.386,.271,.113,.09],[-.356,-.263,.07,.11],[.21,-.263,.07,.11]].map(([x,y,w,h])=>[RAP.ColliderDesc.cuboid(w*m.s,h*m.s,.085*m.s),x,y,0])   // body, head, legs
         :boxes.map(b=>[RAP.ColliderDesc.cuboid(b.h*m.s,b.v*m.s,.085*m.s),b.x,b.y,b.a]);
-      m.c=parts.map(([d,x,y,a])=>world.createCollider(d.setTranslation(x*m.s,y*m.s,0).setRotation({x:0,y:0,z:Math.sin(a/2),w:Math.cos(a/2)}).setFriction(.4).setRestitution(.6).setDensity(m.sheep?.35:1).setCollisionGroups(0x00020001),m.b));
+      m.c=parts.map(([d,x,y,a])=>world.createCollider(d.setTranslation(x*m.s,y*m.s,0).setRotation({x:0,y:0,z:Math.sin(a/2),w:Math.cos(a/2)}).setFriction(.4).setRestitution(.6).setDensity(m.sheep?.6:1).setCollisionGroups(0x00020001),m.b));
       m.quiet=0;m.note=i});
   }
   function step(dt){
