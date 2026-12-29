@@ -200,7 +200,8 @@ function fit(){
   const H=Math.max(4.7,3.35/cam.aspect),d=H/2/Math.tan(cam.fov*Math.PI/360);
   cam.position.set(0,.9,d);cam.lookAt(0,-.12,0);cam.updateMatrixWorld();
   room.y=H/2-.1;room.x=H/2*cam.aspect-.04;room.floor=-Math.min(room.y-.35,2.35);
-  blob.position.set(0,room.floor,0);solids?.walls();
+  blob.visible=HD;blob.position.set(0,room.floor,0);   // the low-poly letter floats without a shadow
+ solids?.walls();
 }
 addEventListener('resize',fit);fit();
 
