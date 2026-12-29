@@ -12,12 +12,13 @@ canvas:focus-visible{outline:3px solid #6b8cff;outline-offset:-3px}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 </head><body>
 <div id="msg">불러오는 중…</div>
-<canvas id="c" tabindex="0" role="img" aria-label="둥둥 떠서 도는 빨간 저폴리곤 글자 '복'. 누르고, 당기고, 던지면 터진다. 스페이스 키로도 터뜨릴 수 있다."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="둥둥 떠서 도는 빨간 저폴리곤 글자 '복'. 누르고, 당기고, 던지면 터져서 작은 '복'들이 쏟아지고, 그것들을 집어 던질 수 있다. 스페이스 키로도 터뜨릴 수 있다."></canvas>
 <script type="module">
 import * as THREE from 'three';
 
 // two looks, one behaviour: the page is low-poly, add ?hd to the address for the smooth one
 const HD=new URLSearchParams(location.search).has('hd');
+// the low-poly page also has sound, and its little ones stay as solid things to pick up; the smooth page grows back instead
 
 /* ---------- things to tune ---------- */
 const LINES=HD?1e9:420;            // picture height in pixels, like an old console on a TV
@@ -29,7 +30,7 @@ const SPIN=[.1,.2];           // turning speed: facing us, and extra when facing
 // how hard it is to burst (it goes at 1)
 const TAP=.085,HOLD=.27,PULL=.45,HIT=.42,CALM=.12;
 const PARTY=['#c4151f','#ffc02e','#2f8fe0','#2fb573','#ff7fb0','#ffffff'];
-const MINIS=54,SPARKS=90;
+const MINIS=HD?54:44,SPARKS=90;
 
 // outline taken from 복.eps (see bok.svg)
 const PATH='M86.188 50.6991C88.5135 45.5561 110.405 26.3344 115.494 41.1532C121.263 57.9514 126.876 79.3148 129.157 87.5215C130.116 90.971 129.401 91.9933 126.966 93.7387L118.612 99.7256C113.993 103.036 112.066 102.651 109.907 97.1546C97.071 64.4769 92.3316 52.6828 86.188 50.6991Z M69.6433 268.774C69.1621 256.633 100.536 247.787 141.94 251.608C131.97 259.047 70.5499 291.654 69.6433 268.774Z M23.167 184.786C24.6975 175.092 59.7749 188.993 96.5865 198.466C62.1935 205.13 21.3121 196.534 23.167 184.786Z M286.229 181.399C288.454 190.549 249.559 198.091 224.358 200.79C246.716 184.729 283.425 169.869 286.229 181.399Z M306.946 168.973C290.017 143.777 219.118 174.846 191.772 200.79C175.685 199.607 164.889 198.235 154.721 196.86C164.267 189.594 169.229 183.349 171.988 174.53C186.933 171.796 211.608 162.701 218.309 132.546C228.132 88.3426 233.543 34.3131 233.543 7.08045C233.543 -0.280857 213.535 -2.56234 204.486 3.40879C210.789 8.94336 211.278 68.051 198.069 128.049C191.297 158.809 140.872 166.463 135.457 134.094C132.541 116.66 153.796 98.2605 179.048 117.24C183.151 120.325 184.539 120.429 188.221 116.456L193.03 111.265C197.261 106.697 195.45 103.696 192.198 101.193C151.75 70.0585 108.992 101.568 115.007 137.516C118.137 156.225 130.882 169.714 148.653 174.14C143.938 181.43 135.9 185.945 122.313 190.202C105.151 185.617 88.858 180.293 74.7529 174.744C42.3491 161.996 4.22944 154.265 0.469705 175.746C-6.3763 214.859 62.8611 230.214 126.711 208.96C144.295 213.347 163.906 216.624 176.854 216.826C170.107 222.622 165.634 228.458 158.779 234.141C84.9787 219.972 45.8846 241.253 46.9766 269.574C47.8609 292.509 86.1436 323.716 169.836 256.162C252.126 274.26 227.263 327.205 142.35 336.287C135.091 337.064 134.702 337.045 135.087 344.811L135.737 357.05C136.143 365.226 136.018 365.508 144.818 364.772C254.669 355.584 283.965 263.75 183.765 239.671C187.951 236.106 203.205 223.4 208.445 218.977C276.261 217.435 324.242 194.715 306.946 168.973Z';
@@ -167,7 +168,7 @@ const bok=new THREE.Mesh(geo,skin);bok.frustumCulled=false;scene.add(bok);
 // little boks that fly out
 const mini=(()=>{const loops=flatten(HD?7:24).map(l=>l.map(([x,y])=>new THREE.Vector2((x-155)/365,(182-y)/365)));
   const big=new THREE.Shape(loops[4]);big.holes=[1,2,3].map(i=>new THREE.Path(loops[i]));
-  const g=new THREE.ExtrudeGeometry([new THREE.Shape(loops[0]),big],{depth:.12,bevelEnabled:false});g.translate(0,0,-.06);
+  const g=new THREE.ExtrudeGeometry([new THREE.Shape(loops[0]),big],{depth:HD?.12:.17,bevelEnabled:false});g.translate(0,0,HD?-.06:-.085);
   const m=new THREE.InstancedMesh(g,HD?new THREE.MeshPhysicalMaterial({roughness:.4,clearcoat:.4,clearcoatRoughness:.2}):old(new THREE.MeshPhongMaterial({flatShading:true,specular:'#333',shininess:20})),MINIS);
   m.frustumCulled=false;m.visible=false;for(let i=0;i<MINIS;i++)m.setColorAt(i,tint.set(PARTY[i%5]));scene.add(m);return m})();
 const minis=Array.from({length:MINIS},()=>({p:V(),v:V(),q:new THREE.Quaternion(),w:V(),s:.4}));
@@ -182,6 +183,7 @@ const blob=(()=>{const c=document.createElement('canvas');c.width=c.height=64;co
   r.addColorStop(0,'rgba(0,0,0,.26)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,64,64);
   const m=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.5),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;scene.add(m);return m})();
 
+let solids=null;
 const room={x:2,y:2,floor:-2};
 function fit(){
   const w=innerWidth,h=innerHeight,k=Math.min(1,LINES/Math.min(h,w*1.6));
@@ -190,7 +192,7 @@ function fit(){
   const H=Math.max(4.7,3.35/cam.aspect),d=H/2/Math.tan(cam.fov*Math.PI/360);
   cam.position.set(0,.9,d);cam.lookAt(0,-.12,0);cam.updateMatrixWorld();
   room.y=H/2-.1;room.x=H/2*cam.aspect-.04;room.floor=-Math.min(room.y-.35,2.35);
-  blob.position.set(0,room.floor,0);
+  blob.position.set(0,room.floor,0);solids?.walls();
 }
 addEventListener('resize',fit);fit();
 
@@ -232,7 +234,7 @@ function rubber(dt){
     if(gx||gy){u[a]+=e[0]*gx+e[1]*gy;u[b]+=e[4]*gx+e[5]*gy;u[c]+=e[8]*gx+e[9]*gy;du[a]*=.9;du[b]*=.9;du[c]*=.9;
       if(Math.abs(gx)>Math.abs(px))px=gx;if(Math.abs(gy)>Math.abs(py))py=gy}}
   if(!grab)for(const [k,g] of [['x',px],['y',py]]){
-    if(g){if(!hit[k]&&Vel[k]*g<0)hit[k]=Math.abs(Vel[k]);const was=Vel[k];Vel[k]+=g*230*dt;
+    if(g){if(!hit[k]&&Vel[k]*g<0){hit[k]=Math.abs(Vel[k]);sound.thud(hit[k])}const was=Vel[k];Vel[k]+=g*230*dt;
       if(hit[k]>0&&was*g<=0&&Vel[k]*g>0){                        // the moment it springs back
         const s=hit[k];hit[k]=-1;W.add(a1.set(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(s*.35));
         if(s>7)charge+=Math.min(HIT,(s-7)/16)}}
@@ -281,6 +283,7 @@ function normals(){ // smooth shading that follows the stretching
 const BACK=2.6,GONE=3.2;
 function pop(){
   if(burst)return;
+  if(!HD&&!solids&&!solidsFailed){charge=.999;return}             // the solid world is still loading: hold on a moment
   const at=P.clone();if(grab)at.addScaledVector(grab.stretch,.25);
   minis.forEach((m,i)=>{const j=(i*7)%N,a=Math.random()*6.283,r=rnd(1.5,5.5);     // they start all along the strokes
     m.p.set(M.rest[j][0]+u[j*3],M.rest[j][1]+u[j*3+1],u[j*3+2]).applyQuaternion(Q).add(P);
@@ -288,6 +291,7 @@ function pop(){
     m.w.set(rnd(-3,3),rnd(-4,4),rnd(-4,4));m.q.setFromEuler(new THREE.Euler(rnd(-.5,.5),rnd(-.6,.6),rnd(-.6,.6)));m.s=rnd(.45,.95);m.late=rnd(0,.7)});
   sv.forEach((s,i)=>{const y=1-2*(i+.5)/SPARKS,h=Math.sqrt(1-y*y),r=rnd(5,9);s.set(Math.cos(i*2.4)*h*r,y*r,Math.sin(i*2.4)*h*r*.5);at.toArray(sp,i*3)});
   burst={t:0};party={t:0};grab=null;charge=0;mini.visible=sparks.visible=true;
+  if(solids)solids.pour();sound.burst();
 }
 function fly(o,r,dt){ // gravity, floor, walls
   o.v.y-=10*dt;o.p.addScaledVector(o.v,dt);turn(o.q,o.w,dt);
@@ -300,15 +304,129 @@ function celebrate(dt){
   party.t+=dt;const at=burst?.stir;
   for(const o of minis){
     if(at){a1.copy(o.p).sub(at).setZ(0);const d=a1.length();if(d<.8&&d>.001){o.v.addScaledVector(a1,(.8-d)*90*dt/d);o.v.y+=(.8-d)*50*dt;o.w.x+=rnd(-1,1)}}
-    fly(o,o.s*.3,dt)}
+    if(!solids)fly(o,o.s*.3,dt)}
+  if(solids)solids.step(dt);
   for(let i=0;i<SPARKS;i++){const s=sv[i];s.multiplyScalar(Math.exp(-3.2*dt));s.y-=2.2*dt;sp[i*3]+=s.x*dt;sp[i*3+1]+=s.y*dt;sp[i*3+2]+=s.z*dt}
-  if(party.t>=GONE+1.3){party=null;mini.visible=sparks.visible=false}
+  if(HD&&party.t>=GONE+1.3){party=null;mini.visible=sparks.visible=false}
 }
 function wait(dt){
-  burst.t+=dt;if(burst.t<BACK)return;
+  burst.t+=dt;if(!HD||burst.t<BACK)return;                        // low-poly: stays burst until the page is reloaded
   burst=null;free=9;spin=null;born=0;P.set(0,0,0);Vel.set(0,0,0);W.set(0,0,0);Q.identity();u.fill(0);
   for(let i=0;i<N;i++){du[i*3]=M.rest[i][0]*3;du[i*3+1]=M.rest[i][1]*3;du[i*3+2]=0}
 }
+
+/* ---------- the little ones as solid things (low-poly page) ---------- */
+let solidsFailed=false;
+async function makeSolids(){
+  const RAP=(await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js')).default;await RAP.init();
+  const world=new RAP.World({x:0,y:-11,z:0}),BACKZ=-1.1,FRONTZ=.9;world.timestep=1/60;
+
+  // the letter as a handful of boxes: split it along its strokes, then fit a tilted box around each part
+  const far=new Array(N).fill(1e9),own=new Array(N).fill(0),K=12;let seed=0;
+  for(let k=0;k<K;k++){let q=[seed];far[seed]=0;own[seed]=k;
+    for(let d=1;q.length;d++){const nx=[];for(const i of q)for(const j of links[i])if(d<far[j]){far[j]=d;own[j]=k;nx.push(j)}q=nx}
+    seed=far.indexOf(Math.max(...far))}
+  const boxes=[];
+  for(let k=0;k<K;k++){const pts=M.rest.filter((_,i)=>own[i]===k).map(([x,y])=>[x/3,y/3]);if(pts.length<3)continue;
+    const n=pts.length,mx=pts.reduce((a,p)=>a+p[0],0)/n,my=pts.reduce((a,p)=>a+p[1],0)/n;let xx=0,xy=0,yy=0;
+    for(const [x,y] of pts){xx+=(x-mx)**2;xy+=(x-mx)*(y-my);yy+=(y-my)**2}
+    const a=.5*Math.atan2(2*xy,xx-yy),c=Math.cos(a),s=Math.sin(a),U=pts.map(([x,y])=>x*c+y*s),W=pts.map(([x,y])=>-x*s+y*c),u0=Math.min(...U),u1=Math.max(...U),w0=Math.min(...W),w1=Math.max(...W),u=(u0+u1)/2,w=(w0+w1)/2;
+    boxes.push({x:u*c-w*s,y:u*s+w*c,a,h:(u1-u0)/2,v:(w1-w0)/2*.92})}
+
+  let wall=[],ground=room.floor;const planes=new THREE.Frustum();
+  function walls(){ // floor, back, front, a high ceiling, and slanted sides that match what the camera sees
+    wall.forEach(c=>world.removeCollider(c,true));wall=[];
+    const put=(n,p)=>{const T=3,q=new THREE.Quaternion().setFromUnitVectors(V(0,0,1),n),c=p.clone().addScaledVector(n,-T);
+      wall.push(world.createCollider(RAP.ColliderDesc.cuboid(14,14,T).setTranslation(c.x,c.y,c.z).setRotation(q).setFriction(.7).setRestitution(.35).setCollisionGroups(0x0001ffff)))};
+    put(V(0,1,0),V(0,room.floor,0));put(V(0,-1,0),V(0,room.y+2.2,0));put(V(0,0,1),V(0,0,BACKZ));put(V(0,0,-1),V(0,0,FRONTZ));
+    planes.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    for(const p of planes.planes.slice(0,2))put(p.normal.clone(),p.projectPoint(V(),V()));
+    // turning the phone moves the floor: carry everything along with it
+    const up=room.floor-ground;ground=room.floor;for(const m of minis)if(m.b){const q=m.b.translation(),w=room.x-.3;m.b.setTranslation({x:clamp(q.x,-w,w),y:q.y+up,z:q.z},true)}
+  }
+  walls();
+
+  const shadow=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:blob.material.map,transparent:true,depthWrite:false,opacity:.55}),MINIS);
+  shadow.frustumCulled=false;shadow.visible=false;scene.add(shadow);
+  const flat0=new THREE.Quaternion(),pt=V();
+  let acc=0,solid=false,age=0;const held=new Map();
+  function pour(){
+    age=0;solid=false;shadow.visible=true;
+    minis.forEach((m,i)=>{m.s=rnd(.5,.9);
+      m.b=world.createRigidBody(RAP.RigidBodyDesc.dynamic().setTranslation(m.p.x,m.p.y,clamp(m.p.z,BACKZ+.3,FRONTZ-.3)).setRotation(m.q).setLinvel(m.v.x,m.v.y,m.v.z).setAngvel(m.w).setAngularDamping(.5).setLinearDamping(.05).setCcdEnabled(true));
+      m.c=boxes.map(b=>world.createCollider(RAP.ColliderDesc.cuboid(b.h*m.s,b.v*m.s,.085*m.s).setTranslation(b.x*m.s,b.y*m.s,0).setRotation({x:0,y:0,z:Math.sin(b.a/2),w:Math.cos(b.a/2)}).setFriction(.6).setRestitution(.3).setDensity(1).setCollisionGroups(0x00020001),m.b));
+      m.quiet=0;m.note=i});
+  }
+  function step(dt){
+    for(acc+=dt;acc>=1/60-1e-9;acc-=1/60){
+      age+=1/60;
+      if(!solid&&age>.3){solid=true;for(const m of minis)for(const c of m.c)c.setCollisionGroups(0x0002ffff)} // fly apart first, then be solid to each other
+      for(const h of held.values()){const b=h.m.b,p=b.translation();pt.copy(h.at).applyQuaternion(a1q.copy(b.rotation())).add(p);
+        a1.copy(h.to).sub(pt).multiplyScalar(16).clampLength(0,20);b.setLinvel(a1,true);const w=b.angvel();b.setAngvel({x:w.x*.86,y:w.y*.86,z:w.z*.86},true)}
+      for(const m of minis){const v=m.b.linvel();m.vx=v.x;m.vy=v.y;m.vz=v.z}
+      world.step();
+      for(const m of minis){const v=m.b.linvel(),p=m.b.translation(),k=Math.hypot(v.x-m.vx,v.y-m.vy,v.z-m.vz);m.quiet-=1/60;
+        if(k>1.1&&m.quiet<=0){m.quiet=.1;sound.tok(m,k)}
+        if(!(p.y>room.floor-1.5&&Math.abs(p.x)<room.x+3)){m.b.setTranslation({x:0,y:1,z:0},true);m.b.setLinvel({x:0,y:0,z:0},true)} // squeezed out: back in
+        m.p.copy(p);m.q.copy(m.b.rotation())}
+    }
+  }
+  const a1q=new THREE.Quaternion(),sq=V();
+  function shade(){minis.forEach((m,i)=>{const h=Math.max(0,m.p.y-room.floor),s=m.s*1.25*clamp(1-h/2.2,0,1)+1e-4;pt.set(m.p.x,room.floor+.004+i*.0004,m.p.z);shadow.setMatrixAt(i,lie.compose(pt,flat0,sq.set(s,1,s*.8)))});shadow.instanceMatrix.needsUpdate=true}
+  // fingers: every finger can hold one
+  function take(e){
+    const r=canvas.getBoundingClientRect();let m=null;const at=V();toRoom(e,0,a1);
+    mini.updateMatrixWorld();mini.boundingSphere=null;const hit=ray.intersectObject(mini)[0];
+    if(hit){m=minis[hit.instanceId];at.copy(hit.point)}
+    else{let best=e.pointerType==='touch'?44:26;for(const o of minis){pt.copy(o.p).project(cam);const d=Math.hypot((pt.x+1)/2*r.width+r.left-e.clientX,(1-pt.y)/2*r.height+r.top-e.clientY);if(d<best){best=d;m=o}}if(m)at.copy(m.p)}
+    if(!m||[...held.values()].some(h=>h.m===m))return;
+    const h={m,z:at.z,to:at.clone(),at:at.clone().sub(m.p).applyQuaternion(m.q.clone().invert())};held.set(e.pointerId,h);m.b.wakeUp();
+  }
+  function drag(e){const h=held.get(e.pointerId);if(!h)return;toRoom(e,h.z,h.to);h.to.y=Math.max(h.to.y,room.floor+.08)}
+  function drop(e){held.delete(e.pointerId)}
+  solids={walls,pour,step,shade,take,drag,drop,held,world,boxes};
+}
+
+/* ---------- sound (low-poly page): made here, note by note, like the chip in an old console ---------- */
+const sound=(()=>{
+  const none={wake(){},burst(){},tok(){},thud(){},log:[]};
+  const A=window.AudioContext||window.webkitAudioContext;if(HD||!A)return none;
+  const RATE=22050,TAU=Math.PI*2,hz=n=>440*2**((n-69)/12),log=[];let ctx=null,out=null,late=0,voices=0,recent=0,lastTok=0;
+  // coarse steps, as if squeezed onto a small disc
+  const crush=a=>{for(let i=0;i<a.length;i++)a[i]=Math.round(clamp(a[i],-1,1)*90)/90;return a};
+  const make=(sec,f)=>{const a=new Float32Array(sec*RATE|0);f(a);return crush(a)};
+  // a two-operator bell/marimba note
+  const note=(a,at,n,sec,vol,ratio,bright)=>{const f=hz(n),s=at*RATE|0,len=Math.min(a.length-s,sec*RATE|0);
+    for(let i=0;i<len;i++){const t=i/RATE,e=Math.exp(-5*t/sec)*Math.min(1,i/30)*Math.min(1,(len-i)/200);a[s+i]+=vol*e*Math.sin(TAU*f*t+bright*Math.exp(-14*t/sec)*Math.sin(TAU*f*ratio*t))}};
+  const brass=(a,at,n,sec,vol)=>{const f=hz(n),s=at*RATE|0,len=Math.min(a.length-s,sec*RATE|0);
+    for(let i=0;i<len;i++){const t=i/RATE,e=Math.min(1,t/.02)*Math.min(1,(len-i)/2600)*(.7+.3*Math.exp(-6*t)),v=TAU*f*t+.05*Math.sin(TAU*5.5*t)*Math.min(1,t*3);a[s+i]+=vol*e*(Math.sin(v+1.5*e*Math.sin(v))+.3*Math.sin(2.01*v))}};
+  const echo=(a,sec,k)=>{const d=sec*RATE|0;for(let i=d;i<a.length;i++)a[i]+=a[i-d]*k};
+  const clips={
+    burst:make(2.3,a=>{let ph=0,s=3;const rn=()=>((s=s*16807%2147483647)/2147483647)*2-1;
+      for(let i=0;i<RATE*.16;i++){const t=i/RATE;ph+=TAU*(1150*Math.exp(-26*t)+130)/RATE;a[i]+=.85*Math.exp(-17*t)*Math.sin(ph)}                 // "ppok!"
+      let lp=0;for(let i=0;i<RATE*.4;i++){const t=i/RATE;lp+=(rn()-lp)*(.12+.6*Math.exp(-20*t));a[i]+=.6*Math.exp(-11*t)*lp}                   // puff of air
+      [72,74,76,79,81,84,86,88,91,93,96,98,100].forEach((n,i)=>note(a,.07+i*.036,n,.45,.17,3.5,1.3));                                          // glockenspiel run
+      [[.6,.13,[67,72,76]],[.75,.13,[67,72,76]],[.9,.75,[72,76,79,84]]].forEach(([at,d,c])=>c.forEach(n=>brass(a,at,n-5,d,.085)));             // ta-ta-taaa
+      note(a,.9,103,1,.1,2.76,1.2);echo(a,.13,.22);for(let i=0;i<a.length;i++)a[i]*=.85}),
+    tok:make(.3,a=>{note(a,0,72,.26,.62,3.98,1.7);for(let i=0;i<260;i++)a[i]+=.3*(1-i/260)*Math.sin(i*i*.9)}),
+    thud:make(.4,a=>{let ph=0;for(let i=0;i<a.length;i++){const t=i/RATE;ph+=TAU*(150+150*Math.exp(-18*t)+26*Math.sin(TAU*15*t)*Math.exp(-5*t))/RATE;a[i]=.8*Math.exp(-10*t)*Math.min(1,(a.length-i)/300)*(Math.sin(ph)+.3*Math.sin(2*ph))}})};
+  const buf={};
+  function start(){ctx=new A();out=ctx.createDynamicsCompressor();out.threshold.value=-14;out.ratio.value=6;out.connect(ctx.destination);
+    for(const k in clips){buf[k]=ctx.createBuffer(1,clips[k].length,RATE);buf[k].copyToChannel(clips[k],0)}}
+  function play(k,vol,rate=1,pan=0){
+    log.push([k,+vol.toFixed(2),+rate.toFixed(2)]);if(log.length>400)log.shift();
+    if(!ctx||ctx.state!=='running'||voices>18)return false;
+    const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=buf[k];s.playbackRate.value=rate;g.gain.value=vol;s.connect(g);
+    if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=clamp(pan,-.7,.7);g.connect(p).connect(out)}else g.connect(out);
+    voices++;s.onended=()=>voices--;s.start();return true}
+  const SCALE=[-5,-3,0,2,4,7,9,12,14,16];
+  document.addEventListener('visibilitychange',()=>{if(ctx)document.hidden?ctx.suspend():ctx.resume()});
+  return {log,clips,RATE,state:()=>ctx?.state,
+    wake(){if(!ctx)start();if(ctx.state!=='running')ctx.resume().then(()=>{if(late&&performance.now()-late<900)play('burst',.9);late=0})}, // phones only allow sound after a touch
+    burst(){if(!play('burst',.9))late=performance.now()},
+    tok(m,k){if(clock-lastTok<.022)return;recent=recent*Math.exp(-(clock-lastTok)*7)+1;lastTok=clock;  // a crowd of hits gets softer, not louder
+      const small=1-(m.s-.5)/.4;play('tok',clamp((k-.6)/8,.05,.75)/(1+recent*.12),2**((SCALE[Math.min(9,Math.round(small*7)+m.note%3)])/12),m.p.x/room.x*.6)},
+    thud(s){if(s>2)play('thud',clamp(s/14,.15,.8),1.15-clamp(s/50,0,.3))}}})();
 
 /* ---------- drawing ---------- */
 function draw(){
@@ -316,7 +434,7 @@ function draw(){
   const size=burst?0:smooth(born/.45);bok.visible=size>0;
   shape();bok.position.copy(P);bok.quaternion.copy(Q);bok.scale.setScalar(size||1);
   if(party){
-    minis.forEach((m,i)=>{const s=m.s*smooth(party.t/.12)*(1-smooth((party.t-GONE-m.late)/.5));mini.setMatrixAt(i,lie.compose(m.p,m.q,sz.setScalar(Math.max(1e-4,s))))});mini.instanceMatrix.needsUpdate=true;
+    minis.forEach((m,i)=>{const s=m.s*smooth(party.t/.12)*(HD?1-smooth((party.t-GONE-m.late)/.5):1);mini.setMatrixAt(i,lie.compose(m.p,m.q,sz.setScalar(Math.max(1e-4,s))))});mini.instanceMatrix.needsUpdate=true;solids?.shade();
     sg.attributes.position.needsUpdate=true;sparks.visible=party.t<1.1;sparks.material.size=.1*(1-party.t/1.1)+.02}
   geo.attributes.position.needsUpdate=true;
   const lift=clamp((P.y-room.floor)/2.4,.5,2.2);blob.position.x=P.x;blob.scale.setScalar(.75+.25*lift);blob.material.opacity=size*clamp(1.25-.35*lift,.3,1);
@@ -335,6 +453,7 @@ function pick(e){ // the nearest spot of the letter under the finger, with some 
   return best}
 let finger=null,trail=[];
 canvas.addEventListener('pointerdown',e=>{
+  sound.wake();if(burst&&solids){if(e.button<=0){try{canvas.setPointerCapture(e.pointerId)}catch{}solids.take(e)}return}
   if(finger!==null||e.button>0)return;finger=e.pointerId;try{canvas.setPointerCapture(finger)}catch{}
   if(burst){burst.stir=toRoom(e,0,V());return}
   const i=pick(e);
@@ -345,6 +464,7 @@ canvas.addEventListener('pointerdown',e=>{
   grab={i,start,o,p0:P.clone(),d:V(),stretch:V(),set,t:0,moved:0};trail=[[e.timeStamp,o.x,o.y]];
 });
 canvas.addEventListener('pointermove',e=>{
+  solids?.drag(e);
   if(e.pointerId!==finger)return;
   if(burst){if(burst.stir)toRoom(e,0,burst.stir);return}
   if(grab){const p=toRoom(e,grab.start.z,a1);grab.d.copy(p).sub(grab.o);grab.moved=Math.max(grab.moved,grab.d.length());
@@ -352,6 +472,7 @@ canvas.addEventListener('pointermove',e=>{
   else if(spin){const k=11/Math.min(innerWidth,innerHeight)*4;W.y+=(e.clientX-spin.x)*k*.35;W.x+=(e.clientY-spin.y)*k*.35;spin.x=e.clientX;spin.y=e.clientY}
 });
 function lift(e){
+  sound.wake();solids?.drop(e);
   if(e.pointerId!==finger)return;finger=null;if(burst)burst.stir=null;spin=null;
   if(!grab)return;const g=grab;grab=null;
   if(g.moved<.12){if(g.t<.35){charge+=TAP;const s=Math.sign(M.rest[g.i][0])||1;W.y-=s*1.6;W.x+=M.rest[g.i][1]*.9;Vel.z=0;push(g.i,V(0,0,1),5,.4)}free=9;return}
@@ -361,14 +482,15 @@ function lift(e){
 }
 canvas.addEventListener('pointerup',lift);canvas.addEventListener('pointercancel',lift);
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();pop()}});
+canvas.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();sound.wake();pop()}});
 
 /* ---------- run ---------- */
 const DT=1/240;let acc=0,last=performance.now(),hold=false;
 function step(dt){clock+=dt;if(party)celebrate(dt);if(burst)wait(dt);else{born+=dt;solid(dt);rubber(dt);strain(dt)}}
 document.getElementById('msg').remove();
+if(!HD)makeSolids().catch(e=>{solidsFailed=true;console.warn(e)});
 renderer.setAnimationLoop(now=>{const d=Math.min(.05,(now-last)/1000);last=now;if(hold)return;acc+=d;while(acc>=DT){step(DT);acc-=DT}draw()});
-window.bok={state:()=>({missing:M.missing,nodes:N,drawn:FN,hd:HD,gaps:F.missing,tris:vn.length/3,charge,burst:burst?.t??null,grab:!!grab,P:P.toArray(),V:Vel.toArray(),W:W.toArray(),room,maxU:Math.max(...u.map(Math.abs))}),
+window.bok={sound,minis,get solids(){return solids},state:()=>({missing:M.missing,nodes:N,drawn:FN,hd:HD,gaps:F.missing,tris:vn.length/3,charge,burst:burst?.t??null,grab:!!grab,P:P.toArray(),V:Vel.toArray(),W:W.toArray(),room,maxU:Math.max(...u.map(Math.abs))}),
   run(s){hold=true;for(let i=0;i<s*240;i++)step(DT);draw()},go(){hold=false},pop,front(a=0){Q.setFromEuler(new THREE.Euler(0,a,0));W.set(0,0,0)}};
 </script>
 </body></html>
