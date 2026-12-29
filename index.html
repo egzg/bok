@@ -12,7 +12,7 @@ canvas:focus-visible{outline:3px solid #6b8cff;outline-offset:-3px}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 </head><body>
 <div id="msg">불러오는 중…</div>
-<canvas id="c" tabindex="0" role="img" aria-label="둥둥 떠서 도는 빨간 저폴리곤 글자 '복'. 누르고, 당기고, 던지면 터져서 작은 '복'들이 쏟아지고, 그것들을 집어 던질 수 있다. 스페이스 키로도 터뜨릴 수 있다."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="둥둥 떠서 도는 빨간 저폴리곤 글자 '복'. 누르고, 당기고, 던지면 터져서 작은 '복'들과 붉은 양들이 쏟아지고, 그것들을 집어 던질 수 있다. 스페이스 키로도 터뜨릴 수 있다."></canvas>
 <script type="module">
 import * as THREE from 'three';
 
@@ -29,8 +29,8 @@ const RED=HD?'#bf000b':'#bd0712',SIDE='#8c0610';
 const SPIN=[.1,.2];           // turning speed: facing us, and extra when facing away
 // how hard it is to burst (it goes at 1)
 const TAP=.085,HOLD=.27,PULL=.45,HIT=.42,CALM=.12;
-const PARTY=['#c4151f','#ffc02e','#2f8fe0','#2fb573','#ff7fb0','#ffffff'];
-const MINIS=HD?54:44,SPARKS=90;
+const PARTY=[HD?'#c4151f':'#8a5bd8','#ffc02e','#2f8fe0','#2fb573','#ff7fb0','#ffffff'];
+const MINIS=HD?54:44,SPARKS=90,SHEEP=HD?0:7;
 
 // outline taken from 복.eps (see bok.svg)
 const PATH='M86.188 50.6991C88.5135 45.5561 110.405 26.3344 115.494 41.1532C121.263 57.9514 126.876 79.3148 129.157 87.5215C130.116 90.971 129.401 91.9933 126.966 93.7387L118.612 99.7256C113.993 103.036 112.066 102.651 109.907 97.1546C97.071 64.4769 92.3316 52.6828 86.188 50.6991Z M69.6433 268.774C69.1621 256.633 100.536 247.787 141.94 251.608C131.97 259.047 70.5499 291.654 69.6433 268.774Z M23.167 184.786C24.6975 175.092 59.7749 188.993 96.5865 198.466C62.1935 205.13 21.3121 196.534 23.167 184.786Z M286.229 181.399C288.454 190.549 249.559 198.091 224.358 200.79C246.716 184.729 283.425 169.869 286.229 181.399Z M306.946 168.973C290.017 143.777 219.118 174.846 191.772 200.79C175.685 199.607 164.889 198.235 154.721 196.86C164.267 189.594 169.229 183.349 171.988 174.53C186.933 171.796 211.608 162.701 218.309 132.546C228.132 88.3426 233.543 34.3131 233.543 7.08045C233.543 -0.280857 213.535 -2.56234 204.486 3.40879C210.789 8.94336 211.278 68.051 198.069 128.049C191.297 158.809 140.872 166.463 135.457 134.094C132.541 116.66 153.796 98.2605 179.048 117.24C183.151 120.325 184.539 120.429 188.221 116.456L193.03 111.265C197.261 106.697 195.45 103.696 192.198 101.193C151.75 70.0585 108.992 101.568 115.007 137.516C118.137 156.225 130.882 169.714 148.653 174.14C143.938 181.43 135.9 185.945 122.313 190.202C105.151 185.617 88.858 180.293 74.7529 174.744C42.3491 161.996 4.22944 154.265 0.469705 175.746C-6.3763 214.859 62.8611 230.214 126.711 208.96C144.295 213.347 163.906 216.624 176.854 216.826C170.107 222.622 165.634 228.458 158.779 234.141C84.9787 219.972 45.8846 241.253 46.9766 269.574C47.8609 292.509 86.1436 323.716 169.836 256.162C252.126 274.26 227.263 327.205 142.35 336.287C135.091 337.064 134.702 337.045 135.087 344.811L135.737 357.05C136.143 365.226 136.018 365.508 144.818 364.772C254.669 355.584 283.965 263.75 183.765 239.671C187.951 236.106 203.205 223.4 208.445 218.977C276.261 217.435 324.242 194.715 306.946 168.973Z';
@@ -173,6 +173,26 @@ const mini=(()=>{const loops=flatten(HD?7:24).map(l=>l.map(([x,y])=>new THREE.Ve
   m.frustumCulled=false;m.visible=false;for(let i=0;i<MINIS;i++)m.setColorAt(i,tint.set(PARTY[i%5]));scene.add(m);return m})();
 const minis=Array.from({length:MINIS},()=>({p:V(),v:V(),q:new THREE.Quaternion(),w:V(),s:.4}));
 
+// 2027 is the year of the red sheep: the only red things to come out
+const herd=SHEEP?(()=>{
+  const P=[],C=[],c=new THREE.Color(),wool='#d3101b',skin='#ffe9cf',dark='#2b1a18',gold='#ffc02e';
+  const add=(g,colour,x,y,z,sx=1,sy=sx,sz=sx,rx=0,ry=0,rz=0)=>{g=g.index?g.toNonIndexed():g;
+    g.applyMatrix4(new THREE.Matrix4().compose(V(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),V(sx,sy,sz)));
+    P.push(...g.attributes.position.array);c.set(colour);for(let i=0;i<g.attributes.position.count;i++)C.push(c.r,c.g,c.b)};
+  const ball=d=>new THREE.IcosahedronGeometry(1,d),box=()=>new THREE.BoxGeometry(1,1,1);
+  add(ball(1),wool,0,0,0,.33,.25,.24);
+  for(const [x,y,z,s] of [[-.22,.12,.1,.15],[-.02,.19,.09,.15],[.17,.13,.11,.14],[-.24,-.05,.14,.14],[-.03,-.03,.2,.15],[.18,-.06,.14,.14],[-.12,.2,-.1,.15],[.1,.17,-.11,.14],[-.24,.02,-.13,.15],[-.02,-.03,-.2,.15],[.19,-.02,-.14,.14],[-.38,.07,0,.085]])add(ball(0),wool,x,y,z,s,s,s,x*9,y*7,z*8); // wool in lumps
+  add(ball(1),skin,.42,.12,0,.165,.135,.115,0,0,-.35);                                     // face
+  add(ball(0),wool,.35,.27,0,.11,.09,.11,.4,.3,0);                                         // fringe
+  for(const s of [1,-1]){
+    add(new THREE.TorusGeometry(.085,.036,4,7,4.9),gold,.34,.17,.135*s,1,1,1,0,.25*s,.6);   // horns
+    add(ball(0),skin,.4,.07,.17*s,.05,.032,.085,.5*s,0,0);                                 // ears
+    add(box(),dark,.5,.155,.085*s,.035,.05,.035);                                          // eyes
+    for(const x of [-.17,.17]){add(box(),skin,x,-.31,.1*s,.075,.16,.075);add(box(),dark,x,-.41,.1*s,.085,.06,.085)}} // legs
+  add(box(),dark,.572,.085,0,.03,.035,.06);                                                // nose
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.computeVertexNormals();
+  const m=new THREE.InstancedMesh(g,old(new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:'#222',shininess:15})),SHEEP);m.frustumCulled=false;m.visible=false;scene.add(m);return m})():null;
+const flock=Array.from({length:SHEEP},()=>({sheep:true,p:V(),v:V(),q:new THREE.Quaternion(),w:V(),s:.8,late:0})),all=[...minis,...flock];
 const dot=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');g.fillStyle='#fff';g.arc(16,16,15,0,7);g.fill();return new THREE.CanvasTexture(c)})();
 const sg=new THREE.BufferGeometry(),sp=new Float32Array(SPARKS*3),sc=new Float32Array(SPARKS*3),sv=Array.from({length:SPARKS},()=>V());
 for(let i=0;i<SPARKS;i++)tint.set(PARTY[i%5]).toArray(sc,i*3);
@@ -285,12 +305,12 @@ function pop(){
   if(burst)return;
   if(!HD&&!solids&&!solidsFailed){charge=.999;return}             // the solid world is still loading: hold on a moment
   const at=P.clone();if(grab)at.addScaledVector(grab.stretch,.25);
-  minis.forEach((m,i)=>{const j=(i*7)%N,a=Math.random()*6.283,r=rnd(1.5,5.5);     // they start all along the strokes
+  all.forEach((m,i)=>{const j=(i*7)%N,a=Math.random()*6.283,r=rnd(1.5,5.5);     // they start all along the strokes
     m.p.set(M.rest[j][0]+u[j*3],M.rest[j][1]+u[j*3+1],u[j*3+2]).applyQuaternion(Q).add(P);
     m.v.copy(m.p).sub(at).multiplyScalar(2.2);m.v.x+=Math.cos(a)*r+Vel.x*.3;m.v.y+=Math.sin(a)*r+4+Vel.y*.3;m.v.z=rnd(-2.5,3);
     m.w.set(rnd(-3,3),rnd(-4,4),rnd(-4,4));m.q.setFromEuler(new THREE.Euler(rnd(-.5,.5),rnd(-.6,.6),rnd(-.6,.6)));m.s=rnd(.45,.95);m.late=rnd(0,.7)});
   sv.forEach((s,i)=>{const y=1-2*(i+.5)/SPARKS,h=Math.sqrt(1-y*y),r=rnd(5,9);s.set(Math.cos(i*2.4)*h*r,y*r,Math.sin(i*2.4)*h*r*.5);at.toArray(sp,i*3)});
-  burst={t:0};party={t:0};grab=null;charge=0;mini.visible=sparks.visible=true;
+  burst={t:0};party={t:0};grab=null;charge=0;mini.visible=sparks.visible=true;if(herd)herd.visible=true;
   if(solids)solids.pour();sound.burst();
 }
 function fly(o,r,dt){ // gravity, floor, walls
@@ -302,7 +322,7 @@ function fly(o,r,dt){ // gravity, floor, walls
 const lie=new THREE.Matrix4(),sz=V();
 function celebrate(dt){
   party.t+=dt;const at=burst?.stir;
-  for(const o of minis){
+  for(const o of all){
     if(at){a1.copy(o.p).sub(at).setZ(0);const d=a1.length();if(d<.8&&d>.001){o.v.addScaledVector(a1,(.8-d)*90*dt/d);o.v.y+=(.8-d)*50*dt;o.w.x+=rnd(-1,1)}}
     if(!solids)fly(o,o.s*.3,dt)}
   if(solids)solids.step(dt);
@@ -342,7 +362,7 @@ async function makeSolids(){
     planes.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     for(const p of planes.planes.slice(0,4))put(p.normal.clone(),p.projectPoint(V(),V()));
     // turning the phone changes the room: bring everyone back inside
-    for(const m of minis)if(m.b){const q=m.b.translation(),w=Math.max(.3,room.x-.35),h=room.y-.4;m.b.setTranslation({x:clamp(q.x*room.x/was.x,-w,w),y:clamp(q.y*room.y/was.y,-h,h),z:q.z},true)}
+    for(const m of all)if(m.b){const q=m.b.translation(),w=Math.max(.3,room.x-.35),h=room.y-.4;m.b.setTranslation({x:clamp(q.x*room.x/was.x,-w,w),y:clamp(q.y*room.y/was.y,-h,h),z:q.z},true)}
     was={x:room.x,y:room.y};
   }
   walls();
@@ -351,27 +371,30 @@ async function makeSolids(){
   let acc=0,solid=false,age=0;const held=new Map();
   function pour(){
     age=0;solid=false;
-    minis.forEach((m,i)=>{m.s=rnd(.5,.9);m.v.y-=4;m.lean=[rnd(-.35,.35),rnd(-.5,.5),rnd(-.5,.5)];
+    all.forEach((m,i)=>{m.s=m.sheep?rnd(.8,1.1):rnd(.5,.9);m.v.y-=4;
+      m.lean=m.sheep?[rnd(-.1,.2),i%2?-.55:Math.PI+.55,rnd(-.25,.25)]:[rnd(-.35,.35),rnd(-.5,.5),rnd(-.5,.5)];   // sheep stand sideways, half of them each way
       m.b=world.createRigidBody(RAP.RigidBodyDesc.dynamic().setTranslation(m.p.x,m.p.y,clamp(m.p.z,BACKZ+.3,FRONTZ-.3)).setRotation(m.q).setLinvel(m.v.x,m.v.y,m.v.z).setAngvel(m.w).setAngularDamping(.9).setLinearDamping(.85).setCanSleep(false).setCcdEnabled(true));
-      m.c=boxes.map(b=>world.createCollider(RAP.ColliderDesc.cuboid(b.h*m.s,b.v*m.s,.085*m.s).setTranslation(b.x*m.s,b.y*m.s,0).setRotation({x:0,y:0,z:Math.sin(b.a/2),w:Math.cos(b.a/2)}).setFriction(.4).setRestitution(.6).setDensity(1).setCollisionGroups(0x00020001),m.b));
+      const parts=m.sheep?[[RAP.ColliderDesc.cuboid(.3*m.s,.23*m.s,.23*m.s),0,.02,0],[RAP.ColliderDesc.ball(.16*m.s),.42,.14,0],[RAP.ColliderDesc.cuboid(.21*m.s,.1*m.s,.14*m.s),0,-.33,0]]
+        :boxes.map(b=>[RAP.ColliderDesc.cuboid(b.h*m.s,b.v*m.s,.085*m.s),b.x,b.y,b.a]);
+      m.c=parts.map(([d,x,y,a])=>world.createCollider(d.setTranslation(x*m.s,y*m.s,0).setRotation({x:0,y:0,z:Math.sin(a/2),w:Math.cos(a/2)}).setFriction(.4).setRestitution(.6).setDensity(m.sheep?.35:1).setCollisionGroups(0x00020001),m.b));
       m.quiet=0;m.note=i});
   }
   function step(dt){
     for(acc+=dt;acc>=1/60-1e-9;acc-=1/60){
       age+=1/60;
-      if(!solid&&age>.3){solid=true;for(const m of minis)for(const c of m.c)c.setCollisionGroups(0x0002ffff)} // fly apart first, then be solid to each other
+      if(!solid&&age>.3){solid=true;for(const m of all)for(const c of m.c)c.setCollisionGroups(0x0002ffff)} // fly apart first, then be solid to each other
       for(const h of held.values()){const b=h.m.b,p=b.translation();pt.copy(h.at).applyQuaternion(a1q.copy(b.rotation())).add(p);
         a1.copy(h.to).sub(pt).multiplyScalar(16).clampLength(0,20);b.setLinvel(a1,true);const w=b.angvel();b.setAngvel({x:w.x*.86,y:w.y*.86,z:w.z*.86},true)}
-      if(!still)minis.forEach((m,i)=>{ // weightless: a slow wander, and a lazy wish to face us
+      if(!still)all.forEach((m,i)=>{ // weightless: a slow wander, and a lazy wish to face us
         const v=m.b.linvel(),w=m.b.angvel(),c=clock,d=1/60;
         m.b.setLinvel({x:v.x+.24*Math.sin(c*.31+i*2.4)*d,y:v.y+(.24*Math.sin(c*.37+i*1.7)+.16*Math.sin(c*1.5+i))*d,z:v.z+.1*Math.sin(c*.23+i*3.1)*d},true);
         eu.set(m.lean[0]+.2*Math.sin(c*.5+i),m.lean[1]+.55*Math.sin(c*.33+i*1.3),m.lean[2]+.15*Math.sin(c*.41+i*2.2));
         tq.setFromEuler(eu).multiply(a1q.copy(m.b.rotation()).invert());const g=(tq.w<0?-2.4:2.4)*d;
         m.b.setAngvel({x:w.x+tq.x*g,y:w.y+tq.y*g,z:w.z+tq.z*g},true)});
-      for(const m of minis){const v=m.b.linvel();m.vx=v.x;m.vy=v.y;m.vz=v.z}
+      for(const m of all){const v=m.b.linvel();m.vx=v.x;m.vy=v.y;m.vz=v.z}
       world.step();
-      for(const m of minis){const v=m.b.linvel(),p=m.b.translation(),k=Math.hypot(v.x-m.vx,v.y-m.vy,v.z-m.vz);m.quiet-=1/60;
-        if(k>.6&&m.quiet<=0){m.quiet=.1;sound.tok(m,k)}
+      for(const m of all){const v=m.b.linvel(),p=m.b.translation(),k=Math.hypot(v.x-m.vx,v.y-m.vy,v.z-m.vz);m.quiet-=1/60;
+        if(k>.6&&m.quiet<=0){if(!m.sheep){m.quiet=.1;sound.tok(m,k)}else if(k>.8&&sound.baa(m,k))m.quiet=.8}
         if(!(Math.abs(p.y)<room.y+1.5&&Math.abs(p.x)<room.x+1.5&&Math.abs(p.z)<3)){m.b.setTranslation({x:0,y:1,z:0},true);m.b.setLinvel({x:0,y:0,z:0},true)} // squeezed out: back in
         m.p.copy(p);m.q.copy(m.b.rotation())}
     }
@@ -380,9 +403,9 @@ async function makeSolids(){
   // fingers: every finger can hold one
   function take(e){
     const r=canvas.getBoundingClientRect();let m=null;const at=V();toRoom(e,0,a1);
-    mini.updateMatrixWorld();mini.boundingSphere=null;const hit=ray.intersectObject(mini)[0];
-    if(hit){m=minis[hit.instanceId];at.copy(hit.point)}
-    else{let best=e.pointerType==='touch'?44:26;for(const o of minis){pt.copy(o.p).project(cam);const d=Math.hypot((pt.x+1)/2*r.width+r.left-e.clientX,(1-pt.y)/2*r.height+r.top-e.clientY);if(d<best){best=d;m=o}}if(m)at.copy(m.p)}
+    mini.boundingSphere=herd.boundingSphere=null;const hit=ray.intersectObjects([mini,herd])[0];
+    if(hit){m=(hit.object===herd?flock:minis)[hit.instanceId];at.copy(hit.point)}
+    else{let best=e.pointerType==='touch'?44:26;for(const o of all){pt.copy(o.p).project(cam);const d=Math.hypot((pt.x+1)/2*r.width+r.left-e.clientX,(1-pt.y)/2*r.height+r.top-e.clientY);if(d<best){best=d;m=o}}if(m)at.copy(m.p)}
     if(!m||[...held.values()].some(h=>h.m===m))return;
     const h={m,z:at.z,to:at.clone(),at:at.clone().sub(m.p).applyQuaternion(m.q.clone().invert())};held.set(e.pointerId,h);m.b.wakeUp();
   }
@@ -391,19 +414,30 @@ async function makeSolids(){
   solids={walls,pour,step,take,drag,drop,held,world,boxes};
 }
 
-/* ---------- sound (low-poly page): made here, from plain waves and noise: a 16-bit pop and knocks on wood ---------- */
+/* ---------- sound (low-poly page): made here, from plain waves and noise: a 16-bit pop, wooden knocks and sheep ---------- */
 const sound=(()=>{
-  const none={wake(){},burst(){},tok(){},thud(){},log:[]};
+  const none={wake(){},burst(){},tok(){},baa(){},thud(){},log:[]};
   const A=window.AudioContext||window.webkitAudioContext;if(HD||!A)return none;
-  const RATE=22050,TAU=Math.PI*2,log=[];let ctx=null,out=null,late=0,voices=0,recent=0,lastTok=0;
+  const RATE=22050,TAU=Math.PI*2,log=[];let ctx=null,out=null,late=0,voices=0,recent=0,lastTok=0,lastBaa=-1;
   // coarse steps, as if squeezed onto a small disc
   const crush=a=>{for(let i=0;i<a.length;i++)a[i]=Math.round(clamp(a[i],-1,1)*90)/90;return a};
   const make=(sec,f)=>{const a=new Float32Array(sec*RATE|0);f(a);return crush(a)};
   let seed=3;const rn=()=>((seed=seed*16807%2147483647)/2147483647)*2-1;
-  // a dry knock on wood: a few unrelated tones that die within a blink, and the click of the touch
-  const wood=(f,parts,sec)=>make(sec,a=>{let lp=0;
-    for(let i=0;i<a.length;i++){const t=i/RATE;let v=0;for(const [k,amp,tau] of parts)v+=amp*Math.exp(-t/tau)*Math.sin(TAU*f*k*t);
-      lp+=(rn()-lp)*.45;a[i]=.5*v+.55*Math.exp(-t/.0022)*lp}});
+  // a knock on wood as a game chip would do it: a square and a triangle wave that drop in pitch step by step, a crackle of rough noise, 16 loudness steps
+  const wood=(f,sec,len,rough)=>make(sec,a=>{let p=0,n=0,hold=0;const step=len/7;
+    for(let i=0;i<a.length;i++){const t=i/RATE,k=Math.floor(t/step),e=Math.floor(15.99*Math.exp(-k*.55))/15,g=f*(1+.9*Math.exp(-k*1.3));
+      p+=g/RATE;if(--hold<=0){hold=rough;n=Math.round(rn()*3)/3}
+      const tri=Math.round((4*Math.abs(p%1-.5)-1)*7)/7,sq=(p*2.5)%1<.25?1:-1;
+      a[i]=e*(.6*tri+.2*sq*Math.exp(-k*.5)+.45*n*Math.exp(-k*1.1))*Math.min(1,(a.length-i)/60)}});
+  // "meh-eh-eh": a buzzy tone through a mouth shape, chopped by a fast wobble, then squeezed to 5 bits
+  const bleat=(f,sec,wob)=>make(sec,a=>{let p=0,out=0;const y=[[0,0],[0,0],[0,0]];
+    for(let i=0;i<a.length;i++){const t=i/RATE,fr=Math.floor(t*60)/60,u=fr/sec,open=clamp((fr-.05)/.06,0,1);
+      p+=f*(1+.1*Math.sin(Math.PI*Math.min(1,u*1.6))-.16*u+.035*Math.sin(TAU*wob*fr))/RATE;
+      const buzz=(p%1<.3?1:-.43)*.6+((p%1)*2-1)*.4;let v=0;
+      [[320+330*open,.09,1],[1750,.07,.75*open],[2700,.06,.4*open]].forEach(([F,bw,g],j)=>{const R=Math.exp(-Math.PI*F*bw*1.6/RATE),z=y[j],o=buzz*(1-R)+2*R*Math.cos(TAU*F/RATE)*z[0]-R*R*z[1];z[1]=z[0];z[0]=o;v+=o*g});
+      const e=Math.min(1,fr/.04+.15)*Math.min(1,(sec-fr)/.12)*(.62+.38*Math.sign(Math.sin(TAU*wob*fr+1)));
+      if(i%2===0)out=v*e;a[i]=out*Math.min(1,(a.length-i)/200)}
+    let m=0;for(const s of a)m=Math.max(m,Math.abs(s));for(let i=0;i<a.length;i++)a[i]=Math.round(a[i]/m*15)/15*.9});
   const clips={
     burst:make(.62,a=>{let ph=0,hold=0,n=0,lp=0;
       for(let i=0;i<a.length;i++){const t=i/RATE,frame=Math.floor(t*60)/60;                    // everything moves in 60ths of a second, as game chips did
@@ -411,10 +445,8 @@ const sound=(()=>{
         if(--hold<=0){hold=1+Math.floor(frame*17);n=Math.round(rn()*7)/7}                      // noise that gets rougher and lower
         lp+=(n-lp)*.7;const body=Math.floor(15*Math.exp(-6.5*frame))/15;                       // loudness in 16 steps
         a[i]=(.42*pulse+.62*lp*body)*Math.min(1,(a.length-i)/400)}}),
-    tok0:wood(610,[[1,1,.02],[2.57,.5,.011],[4.3,.3,.006],[.46,.5,.024]],.16),
-    tok1:wood(540,[[1,1,.024],[2.31,.6,.012],[3.85,.25,.007],[.52,.45,.02]],.16),
-    tok2:wood(700,[[1,1,.016],[2.76,.45,.009],[5.1,.3,.004],[.41,.55,.022]],.16),
-    thud:wood(165,[[1,1.1,.055],[2.2,.6,.03],[4.1,.35,.012],[6.7,.2,.006]],.32)};
+    tok0:wood(620,.13,.085,2),tok1:wood(520,.14,.095,3),tok2:wood(760,.12,.075,2),thud:wood(150,.26,.17,6),
+    baa0:bleat(330,.62,9),baa1:bleat(392,.5,10.5),baa2:bleat(285,.72,8)};
   const buf={};
   function start(){ctx=new A();out=ctx.createDynamicsCompressor();out.threshold.value=-14;out.ratio.value=6;out.connect(ctx.destination);
     for(const k in clips){buf[k]=ctx.createBuffer(1,clips[k].length,RATE);buf[k].copyToChannel(clips[k],0)}}
@@ -430,6 +462,8 @@ const sound=(()=>{
     burst(){if(!play('burst',.9))late=performance.now()},
     tok(m,k){if(clock-lastTok<.022)return;recent=recent*Math.exp(-(clock-lastTok)*7)+1;lastTok=clock;  // a crowd of hits gets softer, not louder
       play('tok'+(m.note+(k*7|0))%3,clamp((k-.4)/6,.06,.9)/(1+recent*.1),1.3-(m.s-.5)*1.1+Math.random()*.14,m.p.x/room.x*.6)},   // bigger ones knock lower
+    baa(m,k){if(clock-lastBaa<.16)return false;lastBaa=clock;                                    // one after another, not a wall of sheep
+      play('baa'+m.note%3,clamp((k+1)/6,.3,.75),1.12-(m.s-.8)*.7+Math.random()*.08,m.p.x/room.x*.6);return true},
     thud(s){if(s>2)play('thud',clamp(s/14,.15,.8),1.15-clamp(s/50,0,.3))}}})();
 
 /* ---------- drawing ---------- */
@@ -439,6 +473,8 @@ function draw(){
   shape();bok.position.copy(P);bok.quaternion.copy(Q);bok.scale.setScalar(size||1);
   if(party){
     minis.forEach((m,i)=>{const s=m.s*smooth(party.t/.12)*(HD?1-smooth((party.t-GONE-m.late)/.5):1);mini.setMatrixAt(i,lie.compose(m.p,m.q,sz.setScalar(Math.max(1e-4,s))))});mini.instanceMatrix.needsUpdate=true;
+    if(herd){flock.forEach((m,i)=>herd.setMatrixAt(i,lie.compose(m.p,m.q,sz.setScalar(Math.max(1e-4,m.s*smooth(party.t/.12))))));herd.instanceMatrix.needsUpdate=true}
+
     sg.attributes.position.needsUpdate=true;sparks.visible=party.t<1.1;sparks.material.size=.1*(1-party.t/1.1)+.02}
   geo.attributes.position.needsUpdate=true;
   const lift=clamp((P.y-room.floor)/2.4,.5,2.2);blob.position.x=P.x;blob.scale.setScalar(.75+.25*lift);blob.material.opacity=size*clamp(1.25-.35*lift,.3,1);
@@ -497,7 +533,7 @@ fetch(location.href,{cache:'no-cache'}).then(r=>{const at=r.headers.get('last-mo
   if(r.ok&&at&&Date.parse(at)-Date.parse(document.lastModified)>1500&&!burst&&!grab&&sessionStorage.getItem('fresh')!==at){sessionStorage.setItem('fresh',at);location.reload()}}).catch(()=>{});
 if(!HD)makeSolids().catch(e=>{solidsFailed=true;console.warn(e)});
 renderer.setAnimationLoop(now=>{const d=Math.min(.05,(now-last)/1000);last=now;if(hold)return;acc+=d;while(acc>=DT){step(DT);acc-=DT}draw()});
-window.bok={sound,minis,get solids(){return solids},state:()=>({missing:M.missing,nodes:N,drawn:FN,hd:HD,gaps:F.missing,tris:vn.length/3,charge,burst:burst?.t??null,grab:!!grab,P:P.toArray(),V:Vel.toArray(),W:W.toArray(),room,maxU:Math.max(...u.map(Math.abs))}),
+window.bok={sound,minis,flock,get solids(){return solids},state:()=>({missing:M.missing,nodes:N,drawn:FN,hd:HD,gaps:F.missing,tris:vn.length/3,charge,burst:burst?.t??null,grab:!!grab,P:P.toArray(),V:Vel.toArray(),W:W.toArray(),room,maxU:Math.max(...u.map(Math.abs))}),
   run(s){hold=true;for(let i=0;i<s*240;i++)step(DT);draw()},go(){hold=false},pop,front(a=0){Q.setFromEuler(new THREE.Euler(0,a,0));W.set(0,0,0)}};
 </script>
 </body></html>
