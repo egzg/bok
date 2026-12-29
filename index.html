@@ -358,7 +358,7 @@ async function makeSolids(){
   let acc=0,solid=false,age=0;const held=new Map();
   function pour(){
     age=0;solid=false;
-    all.forEach((m,i)=>{m.s=m.sheep?rnd(.8,1.1):rnd(.5,.9);m.v.y-=4;
+    all.forEach((m,i)=>{m.s=m.sheep?rnd(.62,.84):rnd(.5,.9);m.v.y-=4;
       m.lean=m.sheep?[rnd(-.15,.15),(i%2?0:Math.PI)+rnd(-.3,.3),rnd(-.2,.2)]:[rnd(-.35,.35),rnd(-.5,.5),rnd(-.5,.5)];   // sheep stand sideways, half of them each way
       m.b=world.createRigidBody(RAP.RigidBodyDesc.dynamic().setTranslation(m.p.x,m.p.y,clamp(m.p.z,BACKZ+.3,FRONTZ-.3)).setRotation(m.q).setLinvel(m.v.x,m.v.y,m.v.z).setAngvel(m.w).setAngularDamping(.9).setLinearDamping(.85).setCanSleep(false).setCcdEnabled(true));
       const parts=m.sheep?[[-.076,.06,.377,.212],[.386,.271,.113,.09],[-.356,-.263,.07,.11],[.21,-.263,.07,.11]].map(([x,y,w,h])=>[RAP.ColliderDesc.cuboid(w*m.s,h*m.s,.085*m.s),x,y,0])   // body, head, legs
@@ -444,7 +444,7 @@ const sound=(()=>{
     tok(m,k){if(clock-lastTok<.022)return;recent=recent*Math.exp(-(clock-lastTok)*7)+1;lastTok=clock;  // a crowd of hits gets softer, not louder
       play('tok'+(m.note+(k*7|0))%3,clamp((k-.4)/6,.06,.9)/(1+recent*.1),1.3-(m.s-.5)*1.1+Math.random()*.14,m.p.x/room.x*.6)},   // bigger ones knock lower
     baa(m){
-      play('baa',1,1.06-(m.s-.8)*.4+Math.random()*.03,m.p.x/room.x*.6)},
+      play('baa',1,1.06-(m.s-.62)*.55+Math.random()*.03,m.p.x/room.x*.6)},
     thud(s){if(s>2)play('thud',clamp(s/14,.15,.8),1.15-clamp(s/50,0,.3))}}})();
 
 /* ---------- drawing ---------- */
