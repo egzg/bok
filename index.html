@@ -33,6 +33,7 @@ const TAP=HD?.085:.11,HOLD=HD?.27:.24,PULL=HD?.45:.26,HIT=HD?.42:.25,CALM=HD?.12
 const PLAY=.05;              // any stretching at all fills it a little (per second)
 const NUDGE=3;              // after how many untouched seconds it stirs by itself
 const KEEP=HD?0:.55,SLOW=1.25; // how much of a stretch it remembers, and how fast it forgets (per second)
+const GROW=1.15;              // how much bigger the whole letter gets by the time it bursts (1 = twice the size)
 const GRIP=HD?.16:.34;        // how much rubber a finger takes hold of
 const PARTY=[HD?'#c4151f':'#8a5bd8','#ffc02e','#2f8fe0','#2fb573','#ff7fb0','#ffffff'];
 const MINIS=HD?54:30,SPARKS=90,SHEEP=HD?0:7;
@@ -233,6 +234,18 @@ let clock=0,charge=0,free=9,was=0,pace=0,full=0,fullV=0,idle=0,spin=null,burst=n
 const hit={x:0,y:0};
 const a1=V(),a2=V(),a3=V(),q1=new THREE.Quaternion();
 
+/* the low-poly letter really grows (big), until the screen is too small a room for it. then it is jammed in:
+   the whole body gives way, grows along the free direction, and lies flat against the walls. u stays relative to the grown letter */
+let big=1,jam=0,stuck=false;
+const HALFX=Math.max(...M.rest.map(p=>Math.abs(p[0]))),HALFY=Math.max(...M.rest.map(p=>Math.abs(p[1])));
+const ext={x:0,y:0,ex:0,ey:0};                                   // how far it would reach, and how much more on one side than on the other
+function squeeze(v){ // where a point of the letter ends up inside the room (v: world position, changed in place)
+  const deep=1-clamp(v.z,-4,4)/cam.position.z,X=(room.x+.04)*deep,Y=(room.y+.06)*deep,m=.13*big,rx=(ext.x+m)/X,ry=(ext.y+m)/Y;
+  const cx=rx>1?rx**-.6:1,cy=ry>1?ry**-.6:1,x=P.x+(v.x-P.x)*cx*cy**-.3,y=P.y+(v.y-P.y)*cy*cx**-.3;
+  const bend=(a,L,w)=>{const q=Math.abs(a)/L;return a+(a*1.05/(1+q**5)**.2-a)*w};
+  v.x=bend(x,X,smooth((rx-.85)/.3));v.y=bend(y,Y,smooth((ry-.85)/.3));return v}
+const spot=(i,to)=>to.set(M.rest[i][0]*big+u[i*3],M.rest[i][1]*big+u[i*3+1],u[i*3+2]).applyQuaternion(Q).add(P);
+
 function turn(q,w,dt){const l=w.length();if(l>1e-6)q.premultiply(q1.setFromAxisAngle(a3.copy(w).divideScalar(l),l*dt)).normalize()}
 function solid(dt){
   // float home. right after a throw the pull home is off, then it fades in
@@ -247,7 +260,8 @@ function solid(dt){
   a1.set(0,1,0).applyQuaternion(Q);a1.x-=still?0:.07*Math.sin(clock*1.1);a1.z-=still?0:.05*Math.cos(clock*.9);
   a2.crossVectors(a1,UP);W.addScaledVector(a2,(spin?2:g>1?4:13)*dt);
   a1.set(0,0,1).applyQuaternion(Q);const face=(1-a1.z)/2,want=g||spin?0:still?.06:SPIN[0]+SPIN[1]*face;
-  W.x*=Math.exp(-2.4*dt);W.z*=Math.exp(-2.4*dt);W.y+=(want-W.y)*(1-Math.exp(-(g?5:1.3)*dt));
+  W.x*=Math.exp(-2.4*dt);W.z*=Math.exp(-2.4*dt);W.y+=(want*(1-jam)-W.y)*(1-Math.exp(-(g?5:1.3)*dt));
+  if(jam&&!spin){const yaw=Math.atan2(a1.x,a1.z)-(still?0:.22*Math.sin(clock*.8));W.y-=yaw*9*jam*dt;W.y*=Math.exp(-2*jam*dt)}   // no room left to turn: it faces us and squirms
   for(const h of grabs.values()){a1.set(M.rest[h.i][0],M.rest[h.i][1],0).applyQuaternion(Q);a2.crossVectors(a1,h.stretch);W.addScaledVector(a2,7*dt)}
   if(W.length()>14)W.setLength(14);
   turn(Q,W,dt);
@@ -260,14 +274,20 @@ function rubber(dt){
     for(const j of l){const k=j*3;x+=u[k];y+=u[k+1];z+=u[k+2];vx+=du[k];vy+=du[k+1];vz+=du[k+2]}
     const m=1/l.length,c=12*dt;
     du[i3]+=((x*m-u[i3])*KL-(u[i3]-mem[i3])*KH)*dt+(vx*m-du[i3])*c;du[i3+1]+=((y*m-u[i3+1])*KL-(u[i3+1]-mem[i3+1])*KH)*dt+(vy*m-du[i3+1])*c;du[i3+2]+=((z*m-u[i3+2])*KL-(u[i3+2]-mem[i3+2])*KH)*dt+(vz*m-du[i3+2])*c}
-  let px=0,py=0;
+  let px=0,py=0,x0=0,x1=0,y0=0,y1=0;
   for(let i=0;i<N;i++){const a=i*3,b=a+1,c=a+2;
     du[a]*=damp;du[b]*=damp;du[c]*=damp;u[a]+=du[a]*dt;u[b]+=du[b]*dt;u[c]+=du[c]*dt;
+    if(!HD){const X=M.rest[i][0]*big+u[a],Y=M.rest[i][1]*big+u[b],Z=u[c],wx=P.x+e[0]*X+e[4]*Y+e[8]*Z,wy=P.y+e[1]*X+e[5]*Y+e[9]*Z;x0=Math.min(x0,wx);x1=Math.max(x1,wx);y0=Math.min(y0,wy);y1=Math.max(y1,wy)}
     // the edges of the screen are walls: whatever goes past is flattened against them
     const X=M.rest[i][0]+u[a],Y=M.rest[i][1]+u[b],Z=u[c];
     const wx=P.x+e[0]*X+e[4]*Y+e[8]*Z,wy=P.y+e[1]*X+e[5]*Y+e[9]*Z,gx=clamp(wx,-room.x,room.x)-wx,gy=clamp(wy,-room.y,room.y)-wy;
     if(gx||gy){u[a]+=e[0]*gx+e[1]*gy;u[b]+=e[4]*gx+e[5]*gy;u[c]+=e[8]*gx+e[9]*gy;du[a]*=.9;du[b]*=.9;du[c]*=.9;
       if(Math.abs(gx)>Math.abs(px))px=gx;if(Math.abs(gy)>Math.abs(py))py=gy}}
+  if(!HD){ext.x=Math.max(-x0,x1);ext.y=Math.max(-y0,y1);
+    const lean=(a,b,L)=>{const v=Math.max(0,-a-L)-Math.max(0,b-L);return Math.abs(v)<.12?0:v*.5};   // pressed harder against one wall: pushed off it
+    if(!px)px=lean(x0,x1,room.x);if(!py)py=lean(y0,y1,room.y);
+    const tight=Math.max(HALFX*big/room.x,HALFY*big/room.y);jam=smooth((tight-.9)/.3);
+    if(!stuck&&tight>1&&fullV>.1){stuck=true;sound.thud(7);W.z+=rnd(-1.2,1.2)}else if(tight<.93)stuck=false}
   if(!grabs.size)for(const [k,g] of [['x',px],['y',py]]){
     if(g){if(!hit[k]&&Vel[k]*g<0){hit[k]=Math.abs(Vel[k]);sound.thud(hit[k])}const was=Vel[k];Vel[k]+=g*230*dt;
       if(hit[k]>0&&was*g<=0&&Vel[k]*g>0){                        // the moment it springs back
@@ -276,7 +296,7 @@ function rubber(dt){
     else hit[k]=0}
   for(const h of grabs.values()){                              // the pinched spots follow the fingers
     a1.copy(h.start).add(h.d).sub(P);a1.z-=HD?0:.3*h.press;a1.applyQuaternion(q1.copy(Q).invert());
-    const r=M.rest[h.i];a1.x-=r[0];a1.y-=r[1];
+    const r=M.rest[h.i];a1.x-=r[0]*big;a1.y-=r[1]*big;
     for(const [i,w] of h.set){const k=i*3;u[k]+=(a1.x-u[k])*w;u[k+1]+=(a1.y-u[k+1])*w;u[k+2]+=(a1.z-u[k+2])*w;du[k]*=1-w;du[k+1]*=1-w;du[k+2]*=1-w}
     h.stretch.copy(a1).applyQuaternion(Q);if(!HD)h.stretch.z=0}
 }
@@ -293,8 +313,8 @@ function push(i,dir,power,reach){ // dent the rubber around a node
 // what can be seen of how full it is. it bounces a little with every touch, and stirs by itself when left alone
 function swell(dt){
   idle=grabs.size||spin?0:idle+dt;
-  const q=still?9:(idle-NUDGE)%3.4,puff=idle>NUDGE&&q<1.5?.34*(1-charge)*Math.sin(Math.PI*q/1.5)**2:0;
-  fullV+=((charge+puff-full)*210-fullV*13)*dt;full+=fullV*dt}
+  const q=still?9:(idle-NUDGE)%3.4,puff=idle>NUDGE&&q<1.5?(HD?.34:.15)*(1-.5*charge)*Math.sin(Math.PI*q/1.5)**2:0;
+  fullV+=((charge+puff-full)*210-fullV*9)*dt;full+=fullV*dt;big=1+GROW*Math.max(-.1,full)}
 function strain(dt){
   const g=grabs.size;let pulled=0,rest=g>0;for(const h of grabs.values()){h.t+=dt;pulled+=h.stretch.length();if(h.moved>=.12||h.t<=.5)rest=false}
   const s=pulled/(HD?Math.min(1.8,room.x*.7):Math.min(g>1?2.9:1.8,room.x*(g>1?1.45:.57)));
@@ -315,15 +335,17 @@ function iron(){ // what is drawn is evened out a little, so that rubber bends i
   for(let n=0;n<6;n++){for(let i=0;i<N;i++){const l=links[i];for(let c=0;c<3;c++){let s=0;for(const j of l)s+=soft[j*3+c];soft2[i*3+c]=soft[i*3+c]*.45+s/l.length*.55}}soft.set(soft2)}}
 function shape(){
   if(!HD)iron();
-  const k=HD?charge*charge:Math.max(0,full),sw=(HD?.1:.105)*k,th=1+(HD?.55:.9)*k,j=still?0:HD?.03*k:.035*clamp((charge-.6)/.4,0,1)**2,bv=BEVEL*S;
+  const k=HD?charge*charge:Math.max(0,full),sw=HD?.1*k:.1*(big-1)+.045*k,th=HD?1+.55*k:(1+.9*k)*big,j=still||!HD?0:.03*k,bv=BEVEL*S;
   for(let i=0;i<FN;i++){let x=0,y=0,z=0;
     if(HD)for(const [n,w] of carry[i]){x+=u[n*3]*w;y+=u[n*3+1]*w;z+=u[n*3+2]*w}else{x=soft[i*3];y=soft[i*3+1];z=soft[i*3+2]}
-    const f=HD?0:i;node[i*3]=F.rest[i][0]+x+j*Math.sin(clock*90+f);node[i*3+1]=F.rest[i][1]+y+j*Math.sin(clock*83+f*2);node[i*3+2]=z}
+    const f=HD?0:i;node[i*3]=F.rest[i][0]*big+x+j*Math.sin(clock*90+f);node[i*3+1]=F.rest[i][1]*big+y+j*Math.sin(clock*83+f*2);node[i*3+2]=z}
   if(HD)normals();
   else for(let i=0;i<N;i++){let a=0,b=0;for(const j of links[i]){a+=Math.hypot(node[i*3]-node[j*3],node[i*3+1]-node[j*3+1],node[i*3+2]-node[j*3+2]);b+=Math.hypot(M.rest[i][0]-M.rest[j][0],M.rest[i][1]-M.rest[j][1])}
-    thin[i]=clamp(a/b,.8,2.6)}                                  // stretched rubber gets thin, squeezed rubber gets fat
+    thin[i]=clamp(a/b/big,.8,2.6)}                                  // stretched rubber gets thin, squeezed rubber gets fat
+  if(!HD)q1.copy(Q).invert();
   for(let v=0;v<vn.length;v++){const i=vn[v],o=v*3,w=vw[v],e=HD?sw-(w?0:bv):sw+.07*dent[i]-clamp((thin[i]-1)*.045,-.03,.045),tk=HD?th:th*(1-.55*dent[i])/thin[i];
     pos[o]=node[i*3]+out[i*2]*e;pos[o+1]=node[i*3+1]+out[i*2+1]*e;pos[o+2]=node[i*3+2]+vs[v]*(F.h[i]*tk-(w?bv:0));
+    if(!HD&&(ext.x+.2*big>room.x*.85||ext.y+.2*big>room.y*.85)){squeeze(a1.fromArray(pos,o).applyQuaternion(Q).add(P)).sub(P).applyQuaternion(q1).toArray(pos,o)}
     if(HD){const d=vd[v],s=d===-1?vs[v]:1,A=d===-1?fnorm:d===-2?wnorm:rnorm,q=(d<0?i:d)*3;nor[o]=A[q]*s;nor[o+1]=A[q+1]*s;nor[o+2]=A[q+2]*s}}
 }
 const unit=A=>{for(let i=0;i<A.length;i+=3){const l=Math.hypot(A[i],A[i+1],A[i+2])||1;A[i]/=l;A[i+1]/=l;A[i+2]/=l}};
@@ -344,7 +366,7 @@ function pop(){
   if(!HD&&!solids&&!solidsFailed){charge=.999;return}             // the solid world is still loading: hold on a moment
   const at=P.clone();for(const h of grabs.values())at.addScaledVector(h.stretch,.25);
   all.forEach((m,i)=>{const j=(i*7)%N,a=Math.random()*6.283,r=rnd(1.5,5.5);     // they start all along the strokes
-    m.p.set(M.rest[j][0]+u[j*3],M.rest[j][1]+u[j*3+1],u[j*3+2]).applyQuaternion(Q).add(P);
+    spot(j,m.p);if(!HD){squeeze(m.p);m.p.z=clamp(m.p.z,-.7,.6)}
     m.v.copy(m.p).sub(at).multiplyScalar(2.2);m.v.x+=Math.cos(a)*r+Vel.x*.3;m.v.y+=Math.sin(a)*r+4+Vel.y*.3;m.v.z=rnd(-2.5,3);
     m.w.set(rnd(-3,3),rnd(-4,4),rnd(-4,4));m.q.setFromEuler(new THREE.Euler(rnd(-.5,.5),rnd(-.6,.6),rnd(-.6,.6)));m.s=rnd(.45,.95);m.late=rnd(0,.7)});
   sv.forEach((s,i)=>{const y=1-2*(i+.5)/SPARKS,h=Math.sqrt(1-y*y),r=rnd(5,9);s.set(Math.cos(i*2.4)*h*r,y*r,Math.sin(i*2.4)*h*r*.5);at.toArray(sp,i*3)});
@@ -524,9 +546,9 @@ const sound=(()=>{
 
 /* ---------- drawing ---------- */
 function draw(){
-  skin.emissiveIntensity=HD?.3*charge*charge:.34*clamp(full,0,1.1)**1.3;
+  skin.emissiveIntensity=HD?.3*charge*charge:0;
   const size=burst?0:smooth(born/.45);bok.visible=size>0;
-  shape();bok.position.copy(P);bok.quaternion.copy(Q);bok.scale.setScalar((size||1)*(HD?1:1+.13*full));
+  shape();bok.position.copy(P);bok.quaternion.copy(Q);bok.scale.setScalar(size||1);
   if(party){
     minis.forEach((m,i)=>{const s=m.s*smooth(party.t/.12)*(HD?1-smooth((party.t-GONE-m.late)/.5):1);mini.setMatrixAt(i,lie.compose(m.p,m.q,sz.setScalar(Math.max(1e-4,s))))});mini.instanceMatrix.needsUpdate=true;
     if(herd){flock.forEach((m,i)=>{herd[i].matrix.compose(m.p,m.q,sz.setScalar(Math.max(1e-4,m.s*smooth(party.t/.12))));herd[i].matrixWorldNeedsUpdate=true})}
@@ -542,14 +564,14 @@ const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),flat=new THREE.Plane(V(0
 function toRoom(e,z,to){const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);ray.setFromCamera(ndc,cam);flat.constant=-z;return ray.ray.intersectPlane(flat,to)}
 function pick(e,any){ // the nearest spot of the letter under the finger, with some slack for thumbs
   const r=canvas.getBoundingClientRect(),reach=e.pointerType==='touch'?34:20;let best=-1,m=1e9;
-  const unit=r.height/(2*Math.tan(cam.fov*Math.PI/360)*cam.position.z)*.13;  // half a stroke, on screen
-  for(let i=0;i<N;i++){a1.set(M.rest[i][0]+u[i*3],M.rest[i][1]+u[i*3+1],u[i*3+2]).applyQuaternion(Q).add(P);const z=a1.z;a1.project(cam);
+  const unit=r.height/(2*Math.tan(cam.fov*Math.PI/360)*cam.position.z)*.13*big;  // half a stroke, on screen
+  for(let i=0;i<N;i++){spot(i,a1);if(!HD)squeeze(a1);const z=a1.z;a1.project(cam);
     const d=Math.hypot((a1.x+1)/2*r.width+r.left-e.clientX,(1-a1.y)/2*r.height+r.top-e.clientY);
     if((any||d<Math.max(reach,unit))&&d-z*12<m){m=d-z*12;best=i}}
   return best}
 const fingers=new Set();
 function pinch(e,i){
-  const start=V(M.rest[i][0]+u[i*3],M.rest[i][1]+u[i*3+1],u[i*3+2]).applyQuaternion(Q).add(P),o=toRoom(e,start.z,V()),r=M.rest[i],set=[];
+  const start=spot(i,V()),o=toRoom(e,start.z,V()),r=M.rest[i],set=[];
   for(let j=0;j<N;j++){const d=Math.hypot(M.rest[j][0]-r[0],M.rest[j][1]-r[1]);if(d<GRIP)set.push([j,HD?1-.75*d/GRIP:(1-(d/GRIP)**2)**2*.6])}
   push(i,V(0,0,-1),7,.35);
   grabs.set(e.pointerId,{i,start,o,p0:P.clone(),d:V(),stretch:V(),set,t:0,moved:0,press:0,trail:[[e.timeStamp,o.x,o.y]]});
@@ -579,7 +601,7 @@ function lift(e){
   if(!fingers.delete(e.pointerId))return;if(burst)burst.stir=null;if(spin?.id===e.pointerId)spin=null;
   const g=grabs.get(e.pointerId);if(!g)return;grabs.delete(e.pointerId);
   if(grabs.size){for(const h of grabs.values())h.p0.copy(P).addScaledVector(h.d,-.35);return}   // the other finger still has it
-  if(g.moved<.12){if(g.t<.35){charge+=TAP;if(!HD)fullV+=1.1;const s=Math.sign(M.rest[g.i][0])||1;W.y-=s*1.6;W.x+=M.rest[g.i][1]*.9;Vel.z=0;push(g.i,V(0,0,1),HD?5:8,.4)}free=9;return}
+  if(g.moved<.12){if(g.t<.35){charge+=TAP;if(!HD){fullV+=1.6;if(stuck)sound.thud(5)}const s=Math.sign(M.rest[g.i][0])||1;W.y-=s*1.6;W.x+=M.rest[g.i][1]*.9;Vel.z=0;push(g.i,V(0,0,1),HD?5:8,.4)}free=9;return}
   const trail=g.trail,[t0,x0,y0]=trail[0],[t1,x1,y1]=trail.at(-1),dt=Math.max(16,t1-t0)/1000,v=V((x1-x0)/dt,(y1-y0)/dt,0);
   if(e.type!=='pointercancel'&&e.timeStamp-t1<80&&v.length()>3.5){Vel.copy(v).multiplyScalar(.85).clampLength(0,17);free=0;hit.x=hit.y=0;W.z-=v.x*.12;W.y+=v.x*.2;W.x-=v.y*.15}
   else free=1.2;
