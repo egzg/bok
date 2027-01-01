@@ -156,7 +156,7 @@ const out=new Float32Array(FN*2),rimDir=rim.map(([a,b])=>{const x=F.rest[b][1]-F
   for(const i of [a,b]){out[i*2]+=x/l/2;out[i*2+1]+=y/l/2}return [x/l,y/l]});
 
 // for the balloon: how far each point is from the middle of its stroke (0 middle, 1 outline), how wide the stroke is there, and which way is out
-const mid=new Float32Array(FN),wide=new Float32Array(FN),onRim=new Uint8Array(FN);
+const mid=new Float32Array(FN),wide=new Float32Array(FN),onRim=new Uint8Array(FN),space=new Float32Array(FN);   // space: how far it can swell before it meets its neighbour
 if(!HD){
   rim.forEach(([a])=>onRim[a]=1);
   const gap=ruler(F.loops),isIn=within(F.loops),spots=[];for(let y=0;y<366;y+=4)for(let x=0;x<311;x+=4)if(isIn(x,y))spots.push([x,y,gap(x,y)]);
@@ -164,7 +164,13 @@ if(!HD){
   F.P.forEach(([x,y],i)=>{let a=0,b=0;for(let j=0;j<FN;j++){const d=(F.P[j][0]-x)**2+(F.P[j][1]-y)**2;if(d<400){const w=Math.exp(-d/120);a+=raw[j]*w;b+=w}}
     wide[i]=Math.max(a/b,F.edge[i]);mid[i]=onRim[i]?1:1-F.edge[i]/wide[i];
     if(!onRim[i]){const gx=gap(x-1,y)-gap(x+1,y),gy=gap(x,y+1)-gap(x,y-1),l=Math.hypot(gx,gy)||1,k=mid[i]*Math.min(1,l/1.2);out[i*2]=gx/l*k;out[i*2+1]=gy/l*k}
-    wide[i]*=S})}
+    wide[i]*=S});
+  // balloons do not pass through each other: where two strokes face each other they press together half way
+  const edges=F.P.map((_,i)=>i).filter(i=>onRim[i]),ahead=new Map(edges.map(i=>{const l=Math.hypot(out[i*2],out[i*2+1])||1,x=out[i*2]/l,y=-out[i*2+1]/l;let d=1;
+    while(d<40&&!isIn(F.P[i][0]+x*d,F.P[i][1]+y*d))d+=.5;return [i,d/2]}));
+  const even=edges.map(i=>{let a=0,b=0;for(const j of edges){const d=(F.P[i][0]-F.P[j][0])**2+(F.P[i][1]-F.P[j][1])**2;if(d<300&&out[i*2]*out[j*2]+out[i*2+1]*out[j*2+1]>0){const w=Math.exp(-d/60);a+=ahead.get(j)*w;b+=w}}return Math.min(ahead.get(i),a/b)});
+  F.P.forEach(([x,y],i)=>{let a=0,b=1e-9,near=1e9,least=99;edges.forEach((j,n)=>{const d=(x-F.P[j][0])**2+(y-F.P[j][1])**2;if(d<near){near=d;least=even[n]}if(d<900){const w=Math.exp(-d/25);a+=even[n]*w;b+=w}});
+    space[i]=Math.max(.3,onRim[i]?least:Math.min(a/b,least+.75*F.edge[i]))*S})}   // the inside never overtakes its edge
 
 /* vertex list: which node, which side (+1 front, -1 back), on the face or on the wall, and whose direction it faces:
    -1 the face's, a rim number for a hard corner, -2 the average of both rims */
@@ -187,7 +193,8 @@ if(HD){ // a white studio with a few lamps, only seen as reflections
   const studio=new THREE.Scene(),lamp=(x,y,z,w,h,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);studio.add(m)};
   studio.background=new THREE.Color(.3,.3,.3);lamp(0,9,2,9,5,5);lamp(-9,3,4,3,8,4);lamp(9,1,3,2,9,2.5);lamp(0,-9,0,14,14,.25);
   const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(studio,.03).texture;scene.environmentIntensity=.45;
-}else scene.add(new THREE.HemisphereLight('#ffffff','#ffc4b4',2.3));
+}
+const sky=HD?null:new THREE.HemisphereLight('#ffffff','#ffc4b4',2.3);if(sky)scene.add(sky);
 const cam=new THREE.PerspectiveCamera(26,1,.1,80);
 
 // a tiny woven-cloth texture, enlarged without smoothing
@@ -206,6 +213,11 @@ geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
 geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
 const skin=HD?new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.5,specularIntensity:.5,clearcoat:.3,clearcoatRoughness:.2,emissive:'#ff3010',emissiveIntensity:0})
   :old(new THREE.MeshPhongMaterial({map:cloth,vertexColors:true,specular:'#5a3a30',shininess:22,emissive:'#ff5a20',emissiveIntensity:0}));
+// no shine on the balloon: what makes it round is shade, bright where it faces us and darker towards its edges. the cloth pattern is stretched away
+const shade={value:0};
+if(!HD){const was=skin.onBeforeCompile;skin.onBeforeCompile=q=>{was(q);q.uniforms.shade=shade;
+  q.fragmentShader='uniform float shade;\n'+q.fragmentShader.replace('#include <map_fragment>','diffuseColor.rgb*=mix(texture2D(map,vMapUv).rgb,vec3(.86),shade);').replace('#include <opaque_fragment>',`float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+  outgoingLight*=mix(1.,.3+.86*pow(facing,1.25),shade);\n#include <opaque_fragment>`)}}
 const bok=new THREE.Mesh(geo,skin);bok.frustumCulled=false;scene.add(bok);
 
 // little boks that fly out
@@ -353,8 +365,8 @@ function iron(){ // what is drawn is evened out a little, so that rubber bends i
   for(let n=0;n<6;n++){for(let i=0;i<N;i++){const l=links[i];for(let c=0;c<3;c++){let s=0;for(const j of l)s+=soft[j*3+c];soft2[i*3+c]=soft[i*3+c]*.45+s/l.length*.55}}soft.set(soft2)}}
 function shape(){
   if(!HD)iron();
-  const k=HD?charge*charge:Math.max(0,full),sw=(HD?.1:.105)*k,th=1+(HD?.55:.9)*k,j=still?0:HD?.03*k:.035*clamp((charge-.6)/.4,0,1)**2,bv=BEVEL*S;
-  const at=HD?u:soft,air=HD?0:smooth(k*1.7),shake=HD?0:7;
+  const k=HD?charge*charge:Math.max(0,full),sw=(HD?.1:.165)*k,th=1+(HD?.55:.9)*k,j=still?0:HD?.03*k:.035*clamp((charge-.6)/.4,0,1)**2,bv=BEVEL*S;
+  const at=HD?u:soft,air=HD?0:smooth(k*2),shake=HD?0:7;
   if(!HD)for(let i=0;i<N;i++){let a=0,b=0;const X=M.rest[i][0]+soft[i*3],Y=M.rest[i][1]+soft[i*3+1],Z=soft[i*3+2];
     for(const n of links[i]){a+=Math.hypot(X-M.rest[n][0]-soft[n*3],Y-M.rest[n][1]-soft[n*3+1],Z-soft[n*3+2]);b+=Math.hypot(M.rest[i][0]-M.rest[n][0],M.rest[i][1]-M.rest[n][1])}
     thin[i]=clamp(a/b,.8,2.6)}                                  // stretched rubber gets thin, squeezed rubber gets fat
@@ -363,6 +375,7 @@ function shape(){
     const f=F.rest[i][1]*shake;node[i*3]=F.rest[i][0]+x+j*Math.sin(clock*90+f);node[i*3+1]=F.rest[i][1]+y+j*Math.sin(clock*83+f*2);node[i*3+2]=z;
     if(!HD){ // from a flat slab with a wall around it to a round tube: no wall left, highest along the middle
       const e=grow[i]=sw+.07*d-clamp((s-1)*.045,-.03,.045),round=(wide[i]+e)*Math.sqrt(Math.max(0,1-mid[i]*mid[i]));
+      if(e>0)grow[i]=e/Math.pow(1+(e/space[i])**4,.25);
       high[i]=(F.h[i]*(1-air)+round*air)*(1-.55*d)/s}}
   if(HD)normals();
   for(let v=0;v<vn.length;v++){const i=vn[v],o=v*3,w=vw[v],e=HD?sw-(w?0:bv):grow[i];
@@ -371,19 +384,21 @@ function shape(){
   if(!HD)facets(smooth(k*2.4));
 }
 // flat facets at rest, melting into one smooth skin as the air goes in
-const grow=new Float32Array(FN),high=new Float32Array(FN),sum=new Float32Array(FN*6),sum2=new Float32Array(FN*6);
-function facets(melt){
-  sum.fill(0);const n=vn.length;
-  for(let v=0;v<n;v+=3){const a=v*3,x=pos[a+3]-pos[a],y=pos[a+4]-pos[a+1],z=pos[a+5]-pos[a+2],p=pos[a+6]-pos[a],q=pos[a+7]-pos[a+1],r=pos[a+8]-pos[a+2],X=y*r-z*q,Y=z*p-x*r,Z=x*q-y*p,l=Math.hypot(X,Y,Z)||1;
-    for(let c=0;c<3;c++){const o=a+c*3,i=vn[v+c],k=(onRim[i]||vs[v+c]>0?i:i+FN)*3;nor[o]=X/l;nor[o+1]=Y/l;nor[o+2]=Z/l;sum[k]+=X;sum[k+1]+=Y;sum[k+2]+=Z}}
-  if(melt>0){unit(sum);
-    for(let pass=0;pass<3;pass++){sum2.set(sum);                 // even out the skin, so that the shine is one clean streak
-      for(let v=0;v<n;v+=3){const [A,B,C]=[0,1,2].map(c=>{const i=vn[v+c];return (onRim[i]||vs[v+c]>0?i:i+FN)*3});
-        for(let c=0;c<3;c++){const s=(sum[A+c]+sum[B+c]+sum[C+c])*.5;sum2[A+c]+=s;sum2[B+c]+=s;sum2[C+c]+=s}}
-      unit(sum2);sum.set(sum2)}
-    for(let v=0;v<n;v++){const i=vn[v],k=(onRim[i]||vs[v]>0?i:i+FN)*3,o=v*3;for(let c=0;c<3;c++)nor[o+c]+=(sum[k+c]-nor[o+c])*melt}}
-  geo.attributes.normal.needsUpdate=true}
+const grow=new Float32Array(FN),high=new Float32Array(FN);
 const unit=A=>{for(let i=0;i<A.length;i+=3){const l=Math.hypot(A[i],A[i+1],A[i+2])||1;A[i]/=l;A[i+1]/=l;A[i+2]/=l}};
+// which shared point of the skin each corner belongs to (front and back meet at the outline), and which points are neighbours
+const key=new Int32Array(vn.map((i,v)=>(onRim[i]||vs[v]>0?i:i+FN)*3)),ties=(()=>{const s=new Set();
+  for(let v=0;v<key.length;v+=3)for(let c=0;c<3;c++){const a=key[v+c],b=key[v+(c+1)%3];if(a!==b)s.add(Math.min(a,b)*1e5+Math.max(a,b))}
+  return [...s].map(q=>[Math.floor(q/1e5),q%1e5])})();
+// which way the skin of a round tube faces at each point, evened out over its neighbours
+const tube=(()=>{let a=new Float32Array(FN*6);
+  for(let i=0;i<FN;i++){const l=Math.hypot(out[i*2],out[i*2+1])||1,m=onRim[i]?1/l:Math.min(1,.999/l),x=out[i*2]*m,y=out[i*2+1]*m,z=onRim[i]?0:Math.sqrt(Math.max(0,1-x*x-y*y));a.set([x,y,z],i*3);a.set([x,y,-z],(i+FN)*3)}
+  if(!HD)for(let pass=0;pass<5;pass++){const b=a.slice();for(const [p,q] of ties)for(let c=0;c<3;c++){b[p+c]+=a[q+c]*.5;b[q+c]+=a[p+c]*.5}unit(b);a=b}
+  return a})();
+function facets(melt){
+  for(let v=0,n=vn.length;v<n;v+=3){const a=v*3,ax=pos[a],ay=pos[a+1],az=pos[a+2],x=pos[a+3]-ax,y=pos[a+4]-ay,z=pos[a+5]-az,p=pos[a+6]-ax,q=pos[a+7]-ay,r=pos[a+8]-az,X=y*r-z*q,Y=z*p-x*r,Z=x*q-y*p,l=(Math.sqrt(X*X+Y*Y+Z*Z)||1)/(1-melt);
+    for(let c=0;c<3;c++){const o=a+c*3,k=key[v+c];nor[o]=X/l+tube[k]*melt;nor[o+1]=Y/l+tube[k+1]*melt;nor[o+2]=Z/l+tube[k+2]*melt}}
+  geo.attributes.normal.needsUpdate=true}
 function normals(){ // smooth shading that follows the stretching
   fnorm.fill(0);wnorm.fill(0);const n=node;
   for(const [a,b,c] of F.T){const A=a*3,B=b*3,C=c*3,x=n[B]-n[A],y=n[B+1]-n[A+1],z=n[B+2]-n[A+2],p=n[C]-n[A],q=n[C+1]-n[A+1],r=n[C+2]-n[A+2],X=y*r-z*q,Y=z*p-x*r,Z=x*q-y*p;
@@ -581,10 +596,10 @@ const sound=(()=>{
 
 /* ---------- drawing ---------- */
 function draw(){
-  if(!HD){const g=clamp(full*1.6,0,1);skin.specular.setRGB(.1+.38*g,.05+.33*g,.03+.3*g);skin.shininess=22+34*g}   // tight rubber shines
+  if(!HD){const g=burst?0:smooth(full*2);shade.value=g;skin.specular.setRGB(.1*(1-g),.042*(1-g),.03*(1-g));sky.intensity=2.3-1.05*g;sun.intensity=1.9+1.5*g}
   skin.emissiveIntensity=HD?.3*charge*charge:.17*clamp(full,0,1.1)**1.3;
   const size=burst?0:smooth(born/.45);bok.visible=size>0;
-  shape();bok.position.copy(P);bok.quaternion.copy(Q);bok.scale.setScalar((size||1)*(HD?1:1+.13*full));
+  shape();bok.position.copy(P);bok.quaternion.copy(Q);bok.scale.setScalar((size||1)*(HD?1:1+.18*full));
   if(party){
     minis.forEach((m,i)=>{const s=m.s*smooth(party.t/.12)*(HD?1-smooth((party.t-GONE-m.late)/.5):1);mini.setMatrixAt(i,lie.compose(m.p,m.q,sz.setScalar(Math.max(1e-4,s))))});mini.instanceMatrix.needsUpdate=true;
     if(herd){flock.forEach((m,i)=>{herd[i].matrix.compose(m.p,m.q,sz.setScalar(Math.max(1e-4,m.s*smooth(party.t/.12))));herd[i].matrixWorldNeedsUpdate=true})}
