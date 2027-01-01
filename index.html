@@ -65,6 +65,26 @@ const inside=(x,y,loops)=>{let c=false;for(const l of loops)for(let i=0,j=l.leng
   const [a,b]=l[i],[d,e]=l[j];if((b>y)!==(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c};
 const toEdge=(x,y,loops)=>{let m=1e9;for(const l of loops)for(let i=0,j=l.length-1;i<l.length;j=i++){
   const [a,b]=l[j],[c,d]=l[i],vx=c-a,vy=d-b,t=clamp(((x-a)*vx+(y-b)*vy)/(vx*vx+vy*vy),0,1);m=Math.min(m,Math.hypot(a+vx*t-x,b+vy*t-y))}return m};
+// the same, prepared for many questions about one outline
+const ruler=loops=>{const g=[];for(const l of loops)for(let i=0,j=l.length-1;i<l.length;j=i++){const vx=l[i][0]-l[j][0],vy=l[i][1]-l[j][1];g.push(l[j][0],l[j][1],vx,vy,1/(vx*vx+vy*vy))}
+  const s=new Float64Array(g);return (x,y)=>{let m=1e18;for(let k=0;k<s.length;k+=5){const X=x-s[k],Y=y-s[k+1],vx=s[k+2],vy=s[k+3];let t=(X*vx+Y*vy)*s[k+4];t=t<0?0:t>1?1:t;const a=vx*t-X,b=vy*t-Y,d=a*a+b*b;if(d<m)m=d}return Math.sqrt(m)}};
+const within=loops=>{const g=[];for(const l of loops)for(let i=0,j=l.length-1;i<l.length;j=i++)g.push(l[i][0],l[i][1],(l[j][0]-l[i][0])/(l[j][1]-l[i][1]),l[j][1]);
+  const s=new Float64Array(g);return (x,y)=>{let c=false;for(let k=0;k<s.length;k+=4)if((s[k+1]>y)!==(s[k+3]>y)&&x<s[k+2]*(y-s[k+1])+s[k])c=!c;return c}};
+// the same triangles as below, found by sweeping from left to right (for the finer mesh)
+function sweep(P){
+  const pts=[...P,[-9000,-9000],[9000,-9000],[0,9000]],n=P.length,done=[];
+  const circle=(a,b,c)=>{const ax=pts[a][0],ay=pts[a][1],bx=pts[b][0],by=pts[b][1],cx=pts[c][0],cy=pts[c][1],d=2*(ax*(by-cy)+bx*(cy-ay)+cx*(ay-by));
+    const A=ax*ax+ay*ay,B=bx*bx+by*by,C=cx*cx+cy*cy,x=(A*(by-cy)+B*(cy-ay)+C*(ay-by))/d,y=(A*(cx-bx)+B*(ax-cx)+C*(bx-ax))/d,r=(ax-x)**2+(ay-y)**2;
+    return {v:[a,b,c],x,y,r,right:x+Math.sqrt(r)}};
+  let T=[circle(n,n+1,n+2)];
+  for(const i of P.map((_,i)=>i).sort((a,b)=>P[a][0]-P[b][0])){const x=pts[i][0],y=pts[i][1],E=new Map(),keep=[];
+    for(const t of T){if(t.right<x-1e-6){done.push(t);continue}
+      if((x-t.x)**2+(y-t.y)**2>=t.r){keep.push(t);continue}
+      for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],id=Math.min(a,b)*1e5+Math.max(a,b);E.has(id)?E.set(id,null):E.set(id,[a,b])}}
+    for(const e of E.values())if(e)keep.push(circle(e[0],e[1],i));
+    T=keep}
+  return [...done,...T].filter(t=>t.v.every(v=>v<n)).map(t=>t.v);
+}
 function delaunay(P){
   const pts=[...P,[-9000,-9000],[9000,-9000],[0,9000]],n=P.length;
   const circle=(a,b,c)=>{const [ax,ay]=pts[a],[bx,by]=pts[b],[cx,cy]=pts[c],d=2*(ax*(by-cy)+bx*(cy-ay)+cx*(ay-by));
@@ -78,15 +98,21 @@ function delaunay(P){
     T=keep}
   return T.filter(t=>t.v.every(v=>v<n)).map(t=>t.v);
 }
-function build(step){
+function build(step,rows){
   const loops=flatten(step);let P,T,missing;
   for(let pass=0;pass<8;pass++){
     P=loops.flat();const inner=[];
-    for(let r=0,y=0;y<366;y+=11.5,r++)for(let x=(r%2)*7;x<311;x+=14){
+    // rows that follow the outline inwards, so that the face can bulge like a balloon
+    const isIn=within(loops),gap=rows&&ruler(loops),cell=new Map(),free=(X,Y,R)=>{const a=X/8|0,b=Y/8|0;
+      for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++)for(const q of cell.get(i*999+j)||[])if((q[0]-X)**2+(q[1]-Y)**2<R*R)return false;return true};
+    if(rows)for(const deep of rows)for(const l of loops)l.forEach((a,i)=>{const b=l[(i+1)%l.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=(a[1]-b[1])/L*deep,ny=(b[0]-a[0])/L*deep;
+      for(const s of [1,-1]){const X=(a[0]+b[0])/2+nx*s,Y=(a[1]+b[1])/2+ny*s;
+        if(free(X,Y,2+deep*.18)&&gap(X,Y)>deep*.9&&isIn(X,Y)){const k=(X/8|0)*999+(Y/8|0);inner.push([X,Y]);cell.has(k)?cell.get(k).push([X,Y]):cell.set(k,[[X,Y]])}}});
+    else for(let r=0,y=0;y<366;y+=11.5,r++)for(let x=(r%2)*7;x<311;x+=14){
       const X=x+Math.sin(x*7.1+y*3.3)*1.6,Y=y+Math.cos(x*4.7+y*5.9)*1.6;   // a hand-made wobble, same every time
       if(inside(X,Y,loops)&&toEdge(X,Y,loops)>6)inner.push([X,Y])}
     P=[...P,...inner];
-    T=delaunay(P).filter(t=>inside((P[t[0]][0]+P[t[1]][0]+P[t[2]][0])/3,(P[t[0]][1]+P[t[1]][1]+P[t[2]][1])/3,loops));
+    T=(rows?sweep:delaunay)(P).filter(t=>isIn((P[t[0]][0]+P[t[1]][0]+P[t[2]][0])/3,(P[t[0]][1]+P[t[1]][1]+P[t[2]][1])/3));
     // every piece of outline must be a triangle edge; where it is not, add a point and try again
     const E=new Set();for(const t of T)for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3];E.add(Math.min(a,b)+'_'+Math.max(a,b))}
     missing=0;let o=0;
@@ -96,10 +122,10 @@ function build(step){
       o+=l.length;loops[li]=nl}
     if(!missing)break;
   }
-  const h=P.map(([x,y],i)=>THICK*S);
+  const h=P.map(([x,y],i)=>THICK*S),edge=rows&&(g=>P.map(([x,y])=>g(x,y)))(ruler(loops));
   const rest=P.map(([x,y])=>[(x-155.25)*S,(182.5-y)*S]);
   T=T.map(([a,b,c])=>{const A=rest[a],B=rest[b],C=rest[c];return (B[0]-A[0])*(C[1]-A[1])-(B[1]-A[1])*(C[0]-A[0])>0?[a,b,c]:[a,c,b]});
-  return {P,T,h,rest,missing};
+  return {P,T,h,rest,missing,edge,loops};
 }
 const M=build(DETAIL),N=M.rest.length;
 
@@ -108,13 +134,14 @@ const near=Array.from({length:N},()=>new Set());
 for(const t of M.T)for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3];near[a].add(b);near[b].add(a)}
 const links=near.map(s=>[...s]);
 
-/* what is drawn: the same mesh, or (smooth look) a fine one that is carried along by it */
-const F=HD?build(FINE):M,FN=F.rest.length,carry=HD&&(()=>{
+/* what is drawn: a finer mesh that is carried along by the rough one */
+const F=HD?build(FINE):build(6,[1.3,4,7.5,11.5]),FN=F.rest.length,carry=(()=>{
   // each rough node's movement, evened out over its neighbours, then blended across the triangle a fine point sits in
   const even=M.rest.map(([x,y],b)=>{const set=new Set([b]);for(let k=0;k<2;k++)for(const i of [...set])for(const j of links[i])set.add(j);
     const w=[...set].map(i=>[i,Math.exp(-((M.rest[i][0]-x)**2+(M.rest[i][1]-y)**2)/(2*(8*S)**2))]),sum=w.reduce((a,q)=>a+q[1],0);return w.map(q=>[q[0],q[1]/sum])});
   return F.rest.map(([x,y])=>{let best,m=-1e9;
-    for(const t of M.T){const [A,B,C]=t.map(i=>M.rest[i]),d=(B[0]-A[0])*(C[1]-A[1])-(B[1]-A[1])*(C[0]-A[0]);
+    for(const t of M.T){const A=M.rest[t[0]];if((A[0]-x)**2+(A[1]-y)**2>.25)continue;   // far away
+      const B=M.rest[t[1]],C=M.rest[t[2]],d=(B[0]-A[0])*(C[1]-A[1])-(B[1]-A[1])*(C[0]-A[0]);
       const b=((x-A[0])*(C[1]-A[1])-(y-A[1])*(C[0]-A[0]))/d,c=((B[0]-A[0])*(y-A[1])-(B[1]-A[1])*(x-A[0]))/d,w=[1-b-c,b,c];
       let e=Math.min(...w);if(e<0){const k=w.map(v=>Math.max(0,v)),s=k[0]+k[1]+k[2];w.forEach((_,i)=>w[i]=k[i]/s);
         e=-Math.hypot(w[0]*A[0]+w[1]*B[0]+w[2]*C[0]-x,w[0]*A[1]+w[1]*B[1]+w[2]*C[1]-y)}
@@ -127,6 +154,17 @@ for(const t of F.T)for(let k=0;k<3;k++)if(!across.has(t[(k+1)%3]+'_'+t[k]))rim.p
 // outward direction at the outline, for swelling up
 const out=new Float32Array(FN*2),rimDir=rim.map(([a,b])=>{const x=F.rest[b][1]-F.rest[a][1],y=F.rest[a][0]-F.rest[b][0],l=Math.hypot(x,y);
   for(const i of [a,b]){out[i*2]+=x/l/2;out[i*2+1]+=y/l/2}return [x/l,y/l]});
+
+// for the balloon: how far each point is from the middle of its stroke (0 middle, 1 outline), how wide the stroke is there, and which way is out
+const mid=new Float32Array(FN),wide=new Float32Array(FN),onRim=new Uint8Array(FN);
+if(!HD){
+  rim.forEach(([a])=>onRim[a]=1);
+  const gap=ruler(F.loops),isIn=within(F.loops),spots=[];for(let y=0;y<366;y+=4)for(let x=0;x<311;x+=4)if(isIn(x,y))spots.push([x,y,gap(x,y)]);
+  const raw=F.P.map(([x,y])=>{let m=6;for(const s of spots)if(s[2]>m&&(s[0]-x)**2+(s[1]-y)**2<230)m=s[2];return m});
+  F.P.forEach(([x,y],i)=>{let a=0,b=0;for(let j=0;j<FN;j++){const d=(F.P[j][0]-x)**2+(F.P[j][1]-y)**2;if(d<400){const w=Math.exp(-d/120);a+=raw[j]*w;b+=w}}
+    wide[i]=Math.max(a/b,F.edge[i]);mid[i]=onRim[i]?1:1-F.edge[i]/wide[i];
+    if(!onRim[i]){const gx=gap(x-1,y)-gap(x+1,y),gy=gap(x,y+1)-gap(x,y-1),l=Math.hypot(gx,gy)||1,k=mid[i]*Math.min(1,l/1.2);out[i*2]=gx/l*k;out[i*2+1]=gy/l*k}
+    wide[i]*=S})}
 
 /* vertex list: which node, which side (+1 front, -1 back), on the face or on the wall, and whose direction it faces:
    -1 the face's, a rim number for a hard corner, -2 the average of both rims */
@@ -167,7 +205,7 @@ geo.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(vn.length*3
 geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
 geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
 const skin=HD?new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.5,specularIntensity:.5,clearcoat:.3,clearcoatRoughness:.2,emissive:'#ff3010',emissiveIntensity:0})
-  :old(new THREE.MeshPhongMaterial({map:cloth,vertexColors:true,flatShading:true,specular:'#5a3a30',shininess:22,emissive:'#ff5a20',emissiveIntensity:0}));
+  :old(new THREE.MeshPhongMaterial({map:cloth,vertexColors:true,specular:'#5a3a30',shininess:22,emissive:'#ff5a20',emissiveIntensity:0}));
 const bok=new THREE.Mesh(geo,skin);bok.frustumCulled=false;scene.add(bok);
 
 // little boks that fly out
@@ -316,16 +354,35 @@ function iron(){ // what is drawn is evened out a little, so that rubber bends i
 function shape(){
   if(!HD)iron();
   const k=HD?charge*charge:Math.max(0,full),sw=(HD?.1:.105)*k,th=1+(HD?.55:.9)*k,j=still?0:HD?.03*k:.035*clamp((charge-.6)/.4,0,1)**2,bv=BEVEL*S;
-  for(let i=0;i<FN;i++){let x=0,y=0,z=0;
-    if(HD)for(const [n,w] of carry[i]){x+=u[n*3]*w;y+=u[n*3+1]*w;z+=u[n*3+2]*w}else{x=soft[i*3];y=soft[i*3+1];z=soft[i*3+2]}
-    const f=HD?0:i;node[i*3]=F.rest[i][0]+x+j*Math.sin(clock*90+f);node[i*3+1]=F.rest[i][1]+y+j*Math.sin(clock*83+f*2);node[i*3+2]=z}
-  if(HD)normals();
-  else for(let i=0;i<N;i++){let a=0,b=0;for(const j of links[i]){a+=Math.hypot(node[i*3]-node[j*3],node[i*3+1]-node[j*3+1],node[i*3+2]-node[j*3+2]);b+=Math.hypot(M.rest[i][0]-M.rest[j][0],M.rest[i][1]-M.rest[j][1])}
+  const at=HD?u:soft,air=HD?0:smooth(k*1.7),shake=HD?0:7;
+  if(!HD)for(let i=0;i<N;i++){let a=0,b=0;const X=M.rest[i][0]+soft[i*3],Y=M.rest[i][1]+soft[i*3+1],Z=soft[i*3+2];
+    for(const n of links[i]){a+=Math.hypot(X-M.rest[n][0]-soft[n*3],Y-M.rest[n][1]-soft[n*3+1],Z-soft[n*3+2]);b+=Math.hypot(M.rest[i][0]-M.rest[n][0],M.rest[i][1]-M.rest[n][1])}
     thin[i]=clamp(a/b,.8,2.6)}                                  // stretched rubber gets thin, squeezed rubber gets fat
-  for(let v=0;v<vn.length;v++){const i=vn[v],o=v*3,w=vw[v],e=HD?sw-(w?0:bv):sw+.07*dent[i]-clamp((thin[i]-1)*.045,-.03,.045),tk=HD?th:th*(1-.55*dent[i])/thin[i];
-    pos[o]=node[i*3]+out[i*2]*e;pos[o+1]=node[i*3+1]+out[i*2+1]*e;pos[o+2]=node[i*3+2]+vs[v]*(F.h[i]*tk-(w?bv:0));
+  for(let i=0;i<FN;i++){let x=0,y=0,z=0,d=0,s=0;
+    for(const [n,w] of carry[i]){x+=at[n*3]*w;y+=at[n*3+1]*w;z+=at[n*3+2]*w;if(!HD){d+=dent[n]*w;s+=thin[n]*w}}
+    const f=F.rest[i][1]*shake;node[i*3]=F.rest[i][0]+x+j*Math.sin(clock*90+f);node[i*3+1]=F.rest[i][1]+y+j*Math.sin(clock*83+f*2);node[i*3+2]=z;
+    if(!HD){ // from a flat slab with a wall around it to a round tube: no wall left, highest along the middle
+      const e=grow[i]=sw+.07*d-clamp((s-1)*.045,-.03,.045),round=(wide[i]+e)*Math.sqrt(Math.max(0,1-mid[i]*mid[i]));
+      high[i]=(F.h[i]*(1-air)+round*air)*(1-.55*d)/s}}
+  if(HD)normals();
+  for(let v=0;v<vn.length;v++){const i=vn[v],o=v*3,w=vw[v],e=HD?sw-(w?0:bv):grow[i];
+    pos[o]=node[i*3]+out[i*2]*e;pos[o+1]=node[i*3+1]+out[i*2+1]*e;pos[o+2]=node[i*3+2]+vs[v]*(HD?F.h[i]*th-(w?bv:0):high[i]);
     if(HD){const d=vd[v],s=d===-1?vs[v]:1,A=d===-1?fnorm:d===-2?wnorm:rnorm,q=(d<0?i:d)*3;nor[o]=A[q]*s;nor[o+1]=A[q+1]*s;nor[o+2]=A[q+2]*s}}
+  if(!HD)facets(smooth(k*2.4));
 }
+// flat facets at rest, melting into one smooth skin as the air goes in
+const grow=new Float32Array(FN),high=new Float32Array(FN),sum=new Float32Array(FN*6),sum2=new Float32Array(FN*6);
+function facets(melt){
+  sum.fill(0);const n=vn.length;
+  for(let v=0;v<n;v+=3){const a=v*3,x=pos[a+3]-pos[a],y=pos[a+4]-pos[a+1],z=pos[a+5]-pos[a+2],p=pos[a+6]-pos[a],q=pos[a+7]-pos[a+1],r=pos[a+8]-pos[a+2],X=y*r-z*q,Y=z*p-x*r,Z=x*q-y*p,l=Math.hypot(X,Y,Z)||1;
+    for(let c=0;c<3;c++){const o=a+c*3,i=vn[v+c],k=(onRim[i]||vs[v+c]>0?i:i+FN)*3;nor[o]=X/l;nor[o+1]=Y/l;nor[o+2]=Z/l;sum[k]+=X;sum[k+1]+=Y;sum[k+2]+=Z}}
+  if(melt>0){unit(sum);
+    for(let pass=0;pass<3;pass++){sum2.set(sum);                 // even out the skin, so that the shine is one clean streak
+      for(let v=0;v<n;v+=3){const [A,B,C]=[0,1,2].map(c=>{const i=vn[v+c];return (onRim[i]||vs[v+c]>0?i:i+FN)*3});
+        for(let c=0;c<3;c++){const s=(sum[A+c]+sum[B+c]+sum[C+c])*.5;sum2[A+c]+=s;sum2[B+c]+=s;sum2[C+c]+=s}}
+      unit(sum2);sum.set(sum2)}
+    for(let v=0;v<n;v++){const i=vn[v],k=(onRim[i]||vs[v]>0?i:i+FN)*3,o=v*3;for(let c=0;c<3;c++)nor[o+c]+=(sum[k+c]-nor[o+c])*melt}}
+  geo.attributes.normal.needsUpdate=true}
 const unit=A=>{for(let i=0;i<A.length;i+=3){const l=Math.hypot(A[i],A[i+1],A[i+2])||1;A[i]/=l;A[i+1]/=l;A[i+2]/=l}};
 function normals(){ // smooth shading that follows the stretching
   fnorm.fill(0);wnorm.fill(0);const n=node;
@@ -524,7 +581,8 @@ const sound=(()=>{
 
 /* ---------- drawing ---------- */
 function draw(){
-  skin.emissiveIntensity=HD?.3*charge*charge:.34*clamp(full,0,1.1)**1.3;
+  if(!HD){const g=clamp(full*1.6,0,1);skin.specular.setRGB(.1+.38*g,.05+.33*g,.03+.3*g);skin.shininess=22+34*g}   // tight rubber shines
+  skin.emissiveIntensity=HD?.3*charge*charge:.17*clamp(full,0,1.1)**1.3;
   const size=burst?0:smooth(born/.45);bok.visible=size>0;
   shape();bok.position.copy(P);bok.quaternion.copy(Q);bok.scale.setScalar((size||1)*(HD?1:1+.13*full));
   if(party){
